@@ -49,3 +49,10 @@ Thumbs.db
 *.wav
 *.mp3
 !src/test/resources/audio/*
+
+### Frontend (React + Vite) ###
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example

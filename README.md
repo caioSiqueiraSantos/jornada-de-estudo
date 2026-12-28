@@ -49,6 +49,7 @@ src/main/java/dio/jornadaestudo/
 - **Spring AI 2.1.1** (`spring-ai-starter-model-google-genai`, `-transcription`, `-tts`)
 - **MySQL 9.6** (via `compose.yml`, porta `3307:3306`)
 - **Lombok** e **JUnit 5 / AssertJ**
+- **Frontend separado (`frontend/`):** React 19 + Vite 6 + TypeScript (com CORS configurado via `CORS_ALLOWED_ORIGINS`)
 
 ## Como executar
 
