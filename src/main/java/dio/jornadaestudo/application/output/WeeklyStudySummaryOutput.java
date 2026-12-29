@@ -1,7 +1,5 @@
 package dio.jornadaestudo.application.output;
 
-import dio.jornadaestudo.domain.StudyTopic;
-
 import java.time.LocalDate;
 import java.util.Map;
 
@@ -11,7 +9,7 @@ public record WeeklyStudySummaryOutput(
         int totalMinutes,
         double totalHours,
         int totalSessions,
-        Map<StudyTopic, Integer> minutesByTopic,
-        StudyTopic leastStudiedTopic
+        Map<String, Integer> minutesByTopic,
+        String leastStudiedTopic
 ) {
 }

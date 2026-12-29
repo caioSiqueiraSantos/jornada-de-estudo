@@ -2,11 +2,8 @@ package dio.jornadaestudo.infrastructure.persistence.entity;
 
 import dio.jornadaestudo.domain.StudySession;
 import dio.jornadaestudo.domain.StudySessionId;
-import dio.jornadaestudo.domain.StudyTopic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -26,9 +23,11 @@ public class StudySessionEntity {
     @Id
     private UUID id;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    private StudyTopic topic;
+    @Column(nullable = false, length = 60)
+    private String topic;
+
+    @Column(name = "theme_id")
+    private UUID themeId;
 
     @Column(nullable = false, length = 500)
     private String description;
@@ -43,6 +42,7 @@ public class StudySessionEntity {
         return new StudySessionEntity(
                 session.getId().value(),
                 session.getTopic(),
+                session.getThemeId(),
                 session.getDescription(),
                 session.getDurationMinutes(),
                 session.getStudiedOn()
@@ -53,6 +53,7 @@ public class StudySessionEntity {
         return new StudySession(
                 new StudySessionId(this.id),
                 this.topic,
+                this.themeId,
                 this.description,
                 this.durationMinutes,
                 this.studiedOn

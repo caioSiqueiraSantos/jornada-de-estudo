@@ -1,7 +1,6 @@
 package dio.jornadaestudo.infrastructure.http.response;
 
 import dio.jornadaestudo.application.output.WeeklyStudySummaryOutput;
-import dio.jornadaestudo.domain.StudyTopic;
 
 import java.time.LocalDate;
 import java.util.Map;
@@ -12,8 +11,8 @@ public record WeeklyStudySummaryResponse(
         int totalMinutes,
         double totalHours,
         int totalSessions,
-        Map<StudyTopic, Integer> minutesByTopic,
-        StudyTopic leastStudiedTopic
+        Map<String, Integer> minutesByTopic,
+        String leastStudiedTopic
 ) {
     public static WeeklyStudySummaryResponse from(WeeklyStudySummaryOutput output) {
         return new WeeklyStudySummaryResponse(

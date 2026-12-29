@@ -2,8 +2,10 @@ package dio.jornadaestudo.infrastructure.http;
 
 import dio.jornadaestudo.application.GetWeeklyStudySummaryUseCase;
 import dio.jornadaestudo.application.ListStudySessionsByTopicUseCase;
+import dio.jornadaestudo.application.ListTopicsUseCase;
+import dio.jornadaestudo.application.ReassignStudySessionUseCase;
 import dio.jornadaestudo.application.RegisterStudySessionUseCase;
-import dio.jornadaestudo.domain.StudyTopic;
+import dio.jornadaestudo.infrastructure.http.request.ReassignStudySessionRequest;
 import dio.jornadaestudo.infrastructure.http.request.StudySessionRequest;
 import dio.jornadaestudo.infrastructure.http.response.StudySessionResponse;
 import dio.jornadaestudo.infrastructure.http.response.WeeklyStudySummaryResponse;
@@ -23,6 +25,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @RestController
@@ -45,6 +50,8 @@ public class StudySessionController {
     private final RegisterStudySessionUseCase registerStudySessionUseCase;
     private final ListStudySessionsByTopicUseCase listStudySessionsByTopicUseCase;
     private final GetWeeklyStudySummaryUseCase getWeeklyStudySummaryUseCase;
+    private final ReassignStudySessionUseCase reassignStudySessionUseCase;
+    private final ListTopicsUseCase listTopicsUseCase;
 
     private final TranscriptionModel transcriptionModel;
     private final ChatClient chatClient;
@@ -54,6 +61,8 @@ public class StudySessionController {
     public StudySessionController(RegisterStudySessionUseCase registerStudySessionUseCase,
                                   ListStudySessionsByTopicUseCase listStudySessionsByTopicUseCase,
                                   GetWeeklyStudySummaryUseCase getWeeklyStudySummaryUseCase,
+                                  ReassignStudySessionUseCase reassignStudySessionUseCase,
+                                  ListTopicsUseCase listTopicsUseCase,
                                   TranscriptionModel transcriptionModel,
                                   @Value("classpath:prompts/system-message.st") Resource systemPrompt,
                                   ChatClient.Builder chatClientBuilder,
@@ -61,6 +70,8 @@ public class StudySessionController {
         this.registerStudySessionUseCase = registerStudySessionUseCase;
         this.listStudySessionsByTopicUseCase = listStudySessionsByTopicUseCase;
         this.getWeeklyStudySummaryUseCase = getWeeklyStudySummaryUseCase;
+        this.reassignStudySessionUseCase = reassignStudySessionUseCase;
+        this.listTopicsUseCase = listTopicsUseCase;
         this.transcriptionModel = transcriptionModel;
         this.textToSpeechModel = textToSpeechModel;
         this.systemPromptTemplate = new PromptTemplate(systemPrompt.getContentAsString(StandardCharsets.UTF_8));
@@ -68,7 +79,9 @@ public class StudySessionController {
                 .defaultTools(
                         registerStudySessionUseCase,
                         listStudySessionsByTopicUseCase,
-                        getWeeklyStudySummaryUseCase
+                        getWeeklyStudySummaryUseCase,
+                        listTopicsUseCase,
+                        reassignStudySessionUseCase
                 )
                 .build();
     }
@@ -81,10 +94,20 @@ public class StudySessionController {
     }
 
     @GetMapping
-    public List<StudySessionResponse> list(@RequestParam(required = false) StudyTopic topic) {
-        return listStudySessionsByTopicUseCase.execute(topic).stream()
+    public List<StudySessionResponse> list(
+            @RequestParam(required = false) String topic,
+            @RequestParam(required = false) UUID themeId) {
+        return listStudySessionsByTopicUseCase.execute(topic, themeId).stream()
                 .map(StudySessionResponse::from)
                 .toList();
+    }
+
+    @PatchMapping("/{id}/classification")
+    public StudySessionResponse reassign(
+            @PathVariable UUID id,
+            @Valid @RequestBody ReassignStudySessionRequest request) {
+        var output = reassignStudySessionUseCase.execute(id, request.topic(), request.themeId());
+        return StudySessionResponse.from(output);
     }
 
     @GetMapping("/summary/weekly")
@@ -104,7 +127,11 @@ public class StudySessionController {
         var transcribedText = transcriptionModel.transcribe(file.getResource());
         log.info("Comando de voz transcrito: {}", transcribedText);
 
-        var systemMessage = systemPromptTemplate.render(Map.of("today", LocalDate.now().toString()));
+        var topicsCatalog = listTopicsUseCase.formatCatalogForPrompt();
+        var systemMessage = systemPromptTemplate.render(Map.of(
+                "today", LocalDate.now().toString(),
+                "topicsCatalog", topicsCatalog
+        ));
         var assistantResponse = chatClient.prompt()
                 .system(systemMessage)
                 .user(transcribedText)
