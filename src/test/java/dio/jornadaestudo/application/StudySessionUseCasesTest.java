@@ -36,6 +36,7 @@ class StudySessionUseCasesTest {
     private CreateTopicUseCase createTopicUseCase;
     private DeleteTopicUseCase deleteTopicUseCase;
     private CreateThemeUseCase createThemeUseCase;
+    private UpdateThemeUseCase updateThemeUseCase;
     private DeleteThemeUseCase deleteThemeUseCase;
     private ListTopicsUseCase listTopicsUseCase;
 
@@ -54,6 +55,7 @@ class StudySessionUseCasesTest {
         createTopicUseCase = new CreateTopicUseCase(topicRepository);
         deleteTopicUseCase = new DeleteTopicUseCase(topicRepository, themeRepository, sessionRepository);
         createThemeUseCase = new CreateThemeUseCase(topicRepository, themeRepository);
+        updateThemeUseCase = new UpdateThemeUseCase(topicRepository, themeRepository, sessionRepository);
         deleteThemeUseCase = new DeleteThemeUseCase(themeRepository, sessionRepository);
         listTopicsUseCase = new ListTopicsUseCase(topicRepository, themeRepository);
     }
@@ -198,6 +200,55 @@ class StudySessionUseCasesTest {
         assertThat(summary.leastStudiedTopic()).isNull();
     }
 
+    @Test
+    void shouldUpdateThemeNameDescriptionAndMoveSessionsWhenChangingTopic() {
+        var theme = createThemeUseCase.execute("JAVA", "Streams", "API inicial");
+        var session = registerUseCase.execute(new RegisterStudySessionInput(
+                "JAVA",
+                UUID.fromString(theme.id()),
+                null,
+                "Filter e Map",
+                40,
+                LocalDate.now()
+        ));
+
+        var renamed = updateThemeUseCase.execute(
+                "JAVA",
+                UUID.fromString(theme.id()),
+                "ARCHITECTURE",
+                "Streams & Pipelines",
+                "Processamento funcional"
+        );
+
+        assertThat(renamed.topicCode()).isEqualTo("ARCHITECTURE");
+        assertThat(renamed.name()).isEqualTo("Streams & Pipelines");
+        assertThat(renamed.description()).isEqualTo("Processamento funcional");
+        assertThat(listUseCase.execute("ARCHITECTURE"))
+                .extracting(item -> item.id())
+                .containsExactly(session.id());
+        assertThat(listUseCase.execute("ARCHITECTURE").getFirst().themeName())
+                .isEqualTo("Streams & Pipelines");
+    }
+
+    @Test
+    void shouldParseNaturalPortugueseDatesAndDefaultToToday() {
+        var ref = LocalDate.of(2026, 12, 29); // terça-feira
+
+        assertThat(StudyDateParser.parseOrToday(null, ref)).isEqualTo(ref);
+        assertThat(StudyDateParser.parseOrToday("   ", ref)).isEqualTo(ref);
+        assertThat(StudyDateParser.parseOrToday("hoje", ref)).isEqualTo(ref);
+        assertThat(StudyDateParser.parseOrToday("ontem", ref)).isEqualTo(ref.minusDays(1));
+        assertThat(StudyDateParser.parseOrToday("anteontem", ref)).isEqualTo(ref.minusDays(2));
+        assertThat(StudyDateParser.parseOrToday("há 3 dias", ref)).isEqualTo(ref.minusDays(3));
+        assertThat(StudyDateParser.parseOrToday("25/12/2026", ref)).isEqualTo(LocalDate.of(2026, 12, 25));
+        assertThat(StudyDateParser.parseOrToday("2026-12-20", ref)).isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(StudyDateParser.parseOrToday("segunda", ref)).isEqualTo(LocalDate.of(2026, 12, 28));
+        assertThat(StudyDateParser.parseOrToday("domingo", ref)).isEqualTo(LocalDate.of(2026, 12, 27));
+        assertThat(StudyDateParser.formatRecentCalendarForPrompt(ref, 3))
+                .contains("terça-feira, 2026-12-29 (hoje)")
+                .contains("segunda-feira, 2026-12-28 (ontem)");
+    }
+
     private static final class InMemoryStudySessionRepository implements StudySessionRepository {
         private final Map<UUID, StudySession> sessions = new LinkedHashMap<>();
 
@@ -241,6 +292,11 @@ class StudySessionUseCasesTest {
         @Override
         public void clearThemeFromSessions(UUID themeId) {
             sessions.replaceAll((id, s) -> themeId.equals(s.getThemeId()) ? s.reassign(s.getTopic(), null) : s);
+        }
+
+        @Override
+        public void moveThemeSessionsToTopic(UUID themeId, String toTopicCode) {
+            sessions.replaceAll((id, s) -> themeId.equals(s.getThemeId()) ? s.reassign(toTopicCode, themeId) : s);
         }
 
         @Override

@@ -10,8 +10,10 @@ import dio.jornadaestudo.domain.StudyTopic;
 import dio.jornadaestudo.domain.StudyTopicRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,8 +35,27 @@ public class RegisterStudySessionUseCase {
 
     @Tool(
             name = "register-study-session",
-            description = "Registra uma nova sessão de estudo com tópico, tema específico opcional, descrição, duração em minutos e data. Se o tópico informado não corresponder a nenhum tópico cadastrado, ele será automaticamente salvo em OTHER."
+            description = "Registra uma nova sessão de estudo com tópico, tema específico opcional, descrição, duração em minutos e data (AAAA-MM-DD ou expressão em português como 'ontem', 'anteontem', 'segunda'). Se a data não for informada, usa hoje. Se o tópico não combinar com nenhum cadastrado, salva em OTHER."
     )
+    public StudySessionOutput registerByTool(
+            @ToolParam(description = "Código ou nome do tópico existente (ex.: JAVA, SPRING_AI). Use OTHER se nenhum combinar.") String topic,
+            @ToolParam(description = "Nome do tema específico dentro do tópico (opcional)", required = false) String themeName,
+            @ToolParam(description = "Resumo curto do que foi estudado") String description,
+            @ToolParam(description = "Duração da sessão em minutos inteiros (converta horas para minutos)") int durationMinutes,
+            @ToolParam(description = "Data do estudo (ex.: 2026-12-28, 'ontem', 'anteontem', '25/12/2026'). Se não mencionada, deixe vazio para usar hoje.", required = false) String studiedOn) {
+        LocalDate resolvedDate = StudyDateParser.parseOrToday(studiedOn, LocalDate.now());
+        log.info("Registrando sessão via IA — tópico: {}, tema: {}, data recebida: '{}' -> resolvida: {}",
+                topic, themeName, studiedOn, resolvedDate);
+        return execute(new RegisterStudySessionInput(
+                topic,
+                null,
+                themeName,
+                description,
+                durationMinutes,
+                resolvedDate
+        ));
+    }
+
     public StudySessionOutput execute(RegisterStudySessionInput input) {
         String resolvedTopicCode = resolveTopicCodeOrFallback(input.topic());
         StudyTheme resolvedTheme = resolveTheme(resolvedTopicCode, input.themeId(), input.themeName());

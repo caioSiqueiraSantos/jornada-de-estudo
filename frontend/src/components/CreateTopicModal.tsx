@@ -49,11 +49,11 @@ export function CreateTopicModal({ open, saving, onClose, onSubmit }: CreateTopi
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="modal-dialog">
-        <div className="modal-header">
+      <div className="modal-sheet">
+        <div className="modal-head">
           <div>
-            <h2 id="create-topic-modal-title">Novo tópico de estudo</h2>
-            <p>Organize seus estudos com tópicos personalizados e adicione temas dentro deles.</p>
+            <h2 id="create-topic-modal-title">Novo volume na estante</h2>
+            <p>Crie um tópico personalizado e organize temas específicos dentro dele.</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar modal">
             <CloseIcon width={18} height={18} />
@@ -70,7 +70,7 @@ export function CreateTopicModal({ open, saving, onClose, onSubmit }: CreateTopi
                 type="text"
                 autoFocus
                 maxLength={80}
-                placeholder="Ex.: Inglês Técnico, Frontend, Cloud AWS..."
+                placeholder="Ex.: Inglês Técnico, Literatura, Frontend..."
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -78,21 +78,21 @@ export function CreateTopicModal({ open, saving, onClose, onSubmit }: CreateTopi
             </div>
 
             <div className="field">
-              <label htmlFor="new-topic-desc">Descrição (opcional)</label>
+              <label htmlFor="new-topic-desc">Nota curta (opcional)</label>
               <input
                 id="new-topic-desc"
                 className="input"
                 type="text"
                 maxLength={240}
-                placeholder="Ex.: Vocabulário, leitura de documentação e conversação"
+                placeholder="Ex.: Leituras, resumos e prática semanal"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
 
             <div className="field">
-              <label>Cor de identificação</label>
-              <div className="color-swatch-row" role="radiogroup" aria-label="Escolher cor do tópico">
+              <label>Cor da lombada</label>
+              <div className="color-swatch-row" role="radiogroup" aria-label="Escolher cor da lombada">
                 {TOPIC_COLOR_PALETTE.map((swatch) => (
                   <button
                     key={swatch}
@@ -108,13 +108,13 @@ export function CreateTopicModal({ open, saving, onClose, onSubmit }: CreateTopi
               </div>
             </div>
 
-            <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
+            <div className="modal-foot">
+              <button type="button" className="btn btn-outline" onClick={onClose} disabled={saving}>
                 Cancelar
               </button>
               <button type="submit" className="btn btn-primary" disabled={saving || !name.trim()}>
-                <PlusIcon width={16} height={16} />
-                {saving ? 'Criando...' : 'Criar tópico'}
+                <PlusIcon width={15} height={15} />
+                {saving ? 'Criando...' : 'Adicionar à estante'}
               </button>
             </div>
           </form>

@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'react'
 import {
   getTopicByCode,
-  hexToSoftBg,
   OTHER_TOPIC_CODE,
   type StudySession,
   type StudyTopicItem,
 } from '../types/study'
 import { formatDuration, formatFullDateLabel } from '../utils/studyFormatters'
-import { BookOpenIcon, PlusIcon, SearchIcon, SwapIcon, TagIcon } from './Icons'
+import { FeatherIcon, SearchIcon, SwapIcon } from './Icons'
 
 interface JournalViewProps {
   topics: StudyTopicItem[]
@@ -77,38 +76,47 @@ export function JournalView({
 
   return (
     <div className="view-fade">
-      <section className="card">
-        <div className="journal-toolbar">
-          <div className="search-box">
-            <SearchIcon width={16} height={16} />
-            <input
-              type="search"
-              className="search-input"
-              placeholder="Buscar por assunto, tópico ou tema..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Buscar sessões"
-            />
-          </div>
-
-          <span className="journal-stats-pill tabular">
+      <header className="page-masthead">
+        <div>
+          <span className="desk-kicker">Registro cronológico</span>
+          <h1>Diário de estudo</h1>
+          <p>Todas as suas anotações organizadas por data, tópico e tema específico.</p>
+        </div>
+        <div className="page-masthead-right">
+          <span className="catalog-stat">
             {filteredSessions.length}{' '}
-            {filteredSessions.length === 1 ? 'sessão' : 'sessões'} ·{' '}
+            {filteredSessions.length === 1 ? 'entrada' : 'entradas'} ·{' '}
             {formatDuration(filteredMinutes)}
           </span>
         </div>
+      </header>
 
-        <div className="filter-chips" style={{ marginTop: '0.95rem' }} role="group" aria-label="Filtrar por tópico">
+      <div className="journal-controls">
+        <div className="search-line">
+          <SearchIcon width={16} height={16} />
+          <input
+            type="search"
+            className="search-underline-input"
+            placeholder="Procurar nas suas anotações, tópicos ou temas..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Buscar sessões"
+          />
+        </div>
+
+        <div className="tab-strip" role="tablist" aria-label="Filtrar por tópico">
           <button
             type="button"
-            className={`chip ${selectedTopic === '' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={selectedTopic === ''}
+            className={`tab-link ${selectedTopic === '' ? 'active' : ''}`}
             onClick={() => {
               onSelectTopic('')
               onSelectThemeId('')
             }}
           >
             Todos
-            <span className="chip-count tabular">{sessions.length}</span>
+            <span className="nav-count">{sessions.length}</span>
           </button>
           {topics.map((item) => {
             const count = countByTopic[item.code] ?? 0
@@ -117,44 +125,37 @@ export function JournalView({
               <button
                 key={item.code}
                 type="button"
-                className={`chip ${active ? 'active' : ''}`}
+                role="tab"
+                aria-selected={active}
+                className={`tab-link ${active ? 'active' : ''}`}
                 onClick={() => {
                   onSelectTopic(item.code)
                   onSelectThemeId('')
                 }}
               >
-                <span
-                  className="chip-dot"
-                  style={{
-                    backgroundColor: active ? '#ffffff' : item.color,
-                  }}
-                />
+                <span className="spine-dot" style={{ backgroundColor: item.color }} />
                 {item.name}
-                {count > 0 && <span className="chip-count tabular">{count}</span>}
+                {count > 0 && <span className="nav-count">{count}</span>}
               </button>
             )
           })}
         </div>
 
-        {/* Sub-filter by Theme when a topic with themes is selected */}
         {activeTopicMeta && activeTopicMeta.themes.length > 0 && (
-          <div className="theme-filter-bar" role="group" aria-label={`Filtrar temas de ${activeTopicMeta.name}`}>
-            <span className="theme-filter-label">
-              <TagIcon width={12} height={12} />
-              Temas:
-            </span>
+          <div className="theme-sub-strip" role="group" aria-label={`Temas de ${activeTopicMeta.name}`}>
+            <span className="theme-sub-label">Temas:</span>
             <button
               type="button"
-              className={`theme-chip-filter ${selectedThemeId === '' ? 'active' : ''}`}
+              className={`theme-sub-btn ${selectedThemeId === '' ? 'active' : ''}`}
               onClick={() => onSelectThemeId('')}
             >
-              Todos os temas
+              Todos
             </button>
             {activeTopicMeta.themes.map((theme) => (
               <button
                 key={theme.id}
                 type="button"
-                className={`theme-chip-filter ${selectedThemeId === theme.id ? 'active' : ''}`}
+                className={`theme-sub-btn ${selectedThemeId === theme.id ? 'active' : ''}`}
                 onClick={() => onSelectThemeId(theme.id)}
               >
                 {theme.name}
@@ -162,87 +163,64 @@ export function JournalView({
             ))}
           </div>
         )}
-      </section>
+      </div>
 
       {grouped.length === 0 ? (
-        <section className="card">
-          <div className="empty-state">
-            <span className="empty-icon-circle">
-              <BookOpenIcon width={24} height={24} />
-            </span>
-            <strong>Nenhuma sessão encontrada</strong>
-            <span>
-              {searchQuery || selectedTopic || selectedThemeId
-                ? 'Tente limpar a busca ou selecionar outro tópico/tema.'
-                : 'Comece seu diário registrando sua primeira sessão de estudo.'}
-            </span>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => onOpenNewSession(selectedTopic || undefined, selectedThemeId || null)}
-            >
-              <PlusIcon width={14} height={14} /> Registrar sessão
-            </button>
+        <div className="empty-folio">
+          <div className="empty-folio-art">
+            <img src="/images/empty-books.jpg" alt="Pilha de livros encadernados" />
           </div>
-        </section>
+          <h4>Nenhuma entrada encontrada</h4>
+          <p>
+            {searchQuery || selectedTopic || selectedThemeId
+              ? 'Limpe o filtro ou experimente buscar por outro termo.'
+              : 'Registre sua primeira sessão para inaugurar o diário.'}
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onOpenNewSession(selectedTopic || undefined, selectedThemeId || null)}
+          >
+            <FeatherIcon width={14} height={14} /> Anotar sessão
+          </button>
+        </div>
       ) : (
         grouped.map(([date, daySessions]) => {
           const dayTotal = daySessions.reduce((acc, s) => acc + s.durationMinutes, 0)
           return (
-            <section key={date} className="journal-group" aria-label={`Sessões de ${date}`}>
-              <div className="journal-group-header">
-                <span className="journal-group-title">{formatFullDateLabel(date)}</span>
-                <span className="journal-group-total tabular">{formatDuration(dayTotal)}</span>
+            <section key={date} className="journal-day-block" aria-label={`Sessões de ${date}`}>
+              <div className="journal-day-head">
+                <h3>{formatFullDateLabel(date)}</h3>
+                <span className="journal-day-total">{formatDuration(dayTotal)}</span>
               </div>
-              <ul className="session-list">
+              <ul className="ledger-list">
                 {daySessions.map((s) => {
                   const topicMeta = getTopicByCode(topics, s.topic)
                   const isOther = s.topic === OTHER_TOPIC_CODE
                   return (
-                    <li key={s.id} className="session-item">
-                      <div className="session-item-left">
-                        <span
-                          className="session-topic-stripe"
-                          style={{ backgroundColor: topicMeta.color }}
-                          aria-hidden="true"
-                        />
-                        <div className="session-main">
-                          <p className="session-desc wrap">{s.description}</p>
-                          <div className="session-subline">
-                            <span
-                              className="topic-badge"
-                              style={{
-                                backgroundColor: hexToSoftBg(topicMeta.color),
-                                color: topicMeta.color,
-                              }}
-                            >
-                              {topicMeta.name}
-                            </span>
-                            {s.themeName && (
-                              <span className="theme-tag">
-                                <TagIcon width={11} height={11} />
-                                {s.themeName}
-                              </span>
-                            )}
-                            {isOther && (
-                              <span className="other-hint-badge">
-                                Classificado em Outro
-                              </span>
-                            )}
-                          </div>
+                    <li key={s.id} className="ledger-row no-date">
+                      <div className="row-body">
+                        <p className="row-title">{s.description}</p>
+                        <div className="row-meta">
+                          <span className="topic-inline">
+                            <span className="spine-dot" style={{ backgroundColor: topicMeta.color }} />
+                            {topicMeta.name}
+                          </span>
+                          {s.themeName && <span className="theme-inline">— {s.themeName}</span>}
+                          {isOther && <span className="other-flag">Classificado em Outro</span>}
                         </div>
                       </div>
-                      <div className="session-right-actions">
+                      <div className="row-right">
                         <button
                           type="button"
-                          className={`session-action-btn ${isOther ? 'highlight' : ''}`}
+                          className={`row-move-btn ${isOther ? 'urgent' : ''}`}
                           onClick={() => onReassignSession(s)}
                           title="Remanejar tópico ou tema"
                         >
-                          <SwapIcon width={13} height={13} />
-                          <span>{isOther ? 'Remanejar' : 'Mover'}</span>
+                          <SwapIcon width={12} height={12} />
+                          {isOther ? 'Remanejar' : 'Mover'}
                         </button>
-                        <span className="duration-pill tabular">{formatDuration(s.durationMinutes)}</span>
+                        <span className="row-duration">{formatDuration(s.durationMinutes)}</span>
                       </div>
                     </li>
                   )

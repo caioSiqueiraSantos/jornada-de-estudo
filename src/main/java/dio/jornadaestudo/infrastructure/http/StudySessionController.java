@@ -5,6 +5,7 @@ import dio.jornadaestudo.application.ListStudySessionsByTopicUseCase;
 import dio.jornadaestudo.application.ListTopicsUseCase;
 import dio.jornadaestudo.application.ReassignStudySessionUseCase;
 import dio.jornadaestudo.application.RegisterStudySessionUseCase;
+import dio.jornadaestudo.application.StudyDateParser;
 import dio.jornadaestudo.infrastructure.http.request.ReassignStudySessionRequest;
 import dio.jornadaestudo.infrastructure.http.request.StudySessionRequest;
 import dio.jornadaestudo.infrastructure.http.response.StudySessionResponse;
@@ -127,9 +128,13 @@ public class StudySessionController {
         var transcribedText = transcriptionModel.transcribe(file.getResource());
         log.info("Comando de voz transcrito: {}", transcribedText);
 
+        var today = LocalDate.now();
         var topicsCatalog = listTopicsUseCase.formatCatalogForPrompt();
+        var recentCalendar = StudyDateParser.formatRecentCalendarForPrompt(today, 14);
         var systemMessage = systemPromptTemplate.render(Map.of(
-                "today", LocalDate.now().toString(),
+                "today", today.toString(),
+                "todayWeekday", StudyDateParser.weekdayName(today),
+                "recentCalendar", recentCalendar,
                 "topicsCatalog", topicsCatalog
         ));
         var assistantResponse = chatClient.prompt()

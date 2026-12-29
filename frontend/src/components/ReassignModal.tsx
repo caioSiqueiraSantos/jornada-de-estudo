@@ -6,7 +6,7 @@ import {
   type StudyTopicItem,
 } from '../types/study'
 import { formatDateBr, formatDuration } from '../utils/studyFormatters'
-import { CloseIcon, PlusIcon, SwapIcon, TagIcon } from './Icons'
+import { CloseIcon, PlusIcon, SwapIcon } from './Icons'
 
 interface ReassignModalProps {
   session: StudySession | null
@@ -84,11 +84,11 @@ export function ReassignModal({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="modal-dialog">
-        <div className="modal-header">
+      <div className="modal-sheet">
+        <div className="modal-head">
           <div>
-            <h2 id="reassign-modal-title">Remanejar sessão</h2>
-            <p>Escolha o tópico e o tema específico corretos para este estudo.</p>
+            <h2 id="reassign-modal-title">Remanejar entrada</h2>
+            <p>Mova esta anotação para outro tópico ou tema específico da sua estante.</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar modal">
             <CloseIcon width={18} height={18} />
@@ -96,9 +96,9 @@ export function ReassignModal({
         </div>
 
         <div className="modal-body">
-          <div className="reassign-preview">
-            <strong>{session.description}</strong>
-            <span className="tabular">
+          <div className="reassign-quote">
+            <strong>“{session.description}”</strong>
+            <span>
               {formatDuration(session.durationMinutes)} · {formatDateBr(session.studiedOn)}
             </span>
           </div>
@@ -106,7 +106,7 @@ export function ReassignModal({
           <form onSubmit={handleSubmit} className="form-stack">
             <div className="field">
               <label>Novo tópico</label>
-              <div className="topic-picker-grid" role="radiogroup" aria-label="Escolher novo tópico">
+              <div className="topic-grid-pick" role="radiogroup" aria-label="Escolher novo tópico">
                 {topics.map((item) => {
                   const selected = topicCode === item.code
                   return (
@@ -115,11 +115,11 @@ export function ReassignModal({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      className={`topic-pill-btn ${selected ? 'selected' : ''}`}
+                      className={`topic-pick-btn ${selected ? 'selected' : ''}`}
+                      style={{ borderLeftColor: item.color }}
                       onClick={() => handleSelectTopic(item.code)}
                       title={item.name}
                     >
-                      <span className="chip-dot" style={{ backgroundColor: item.color }} />
                       <span>{item.name}</span>
                     </button>
                   )
@@ -128,16 +128,15 @@ export function ReassignModal({
             </div>
 
             <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="reassign-theme-select">
-                  <TagIcon width={13} height={13} /> Tema específico (opcional)
-                </label>
+              <div className="field-head-row">
+                <label htmlFor="reassign-theme-select">Tema específico (opcional)</label>
                 <button
                   type="button"
                   className="btn-link"
+                  style={{ fontSize: '0.78rem' }}
                   onClick={() => setCreatingTheme((prev) => !prev)}
                 >
-                  {creatingTheme ? 'Cancelar' : '+ Criar tema'}
+                  {creatingTheme ? 'cancelar' : '+ novo tema'}
                 </button>
               </div>
 
@@ -162,8 +161,8 @@ export function ReassignModal({
                     disabled={!newThemeName.trim() || addingTheme}
                     onClick={() => void handleQuickAddTheme()}
                   >
-                    <PlusIcon width={15} height={15} />
-                    {addingTheme ? '...' : 'Adicionar'}
+                    <PlusIcon width={14} height={14} />
+                    {addingTheme ? '...' : 'Criar'}
                   </button>
                 </div>
               )}
@@ -183,13 +182,13 @@ export function ReassignModal({
               </select>
             </div>
 
-            <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
+            <div className="modal-foot">
+              <button type="button" className="btn btn-outline" onClick={onClose} disabled={saving}>
                 Cancelar
               </button>
               <button type="submit" className="btn btn-primary" disabled={saving || !topicCode}>
-                <SwapIcon width={16} height={16} />
-                {saving ? 'Remanejando...' : 'Salvar classificação'}
+                <SwapIcon width={15} height={15} />
+                {saving ? 'Movendo...' : 'Salvar classificação'}
               </button>
             </div>
           </form>

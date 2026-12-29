@@ -6,7 +6,7 @@ import {
   type StudyTopicItem,
 } from '../types/study'
 import { todayIso } from '../utils/studyFormatters'
-import { CloseIcon, PlusIcon, TagIcon } from './Icons'
+import { CloseIcon, FeatherIcon, PlusIcon } from './Icons'
 
 const DURATION_PRESETS = [25, 45, 60, 90] as const
 
@@ -15,6 +15,9 @@ interface SessionModalProps {
   topics: StudyTopicItem[]
   initialTopic?: string
   initialThemeId?: string | null
+  initialDate?: string
+  initialDescription?: string
+  initialDuration?: number
   saving: boolean
   onClose: () => void
   onCreateTheme: (topicCode: string, name: string) => Promise<StudyTheme | null>
@@ -32,6 +35,9 @@ export function SessionModal({
   topics,
   initialTopic,
   initialThemeId = null,
+  initialDate,
+  initialDescription = '',
+  initialDuration = 45,
   saving,
   onClose,
   onCreateTheme,
@@ -40,9 +46,9 @@ export function SessionModal({
   const defaultTopic = initialTopic || topics[0]?.code || OTHER_TOPIC_CODE
   const [topic, setTopic] = useState<string>(defaultTopic)
   const [themeId, setThemeId] = useState<string>(initialThemeId ?? '')
-  const [description, setDescription] = useState('')
-  const [durationMinutes, setDurationMinutes] = useState(45)
-  const [studiedOn, setStudiedOn] = useState(todayIso())
+  const [description, setDescription] = useState(initialDescription)
+  const [durationMinutes, setDurationMinutes] = useState(initialDuration)
+  const [studiedOn, setStudiedOn] = useState(initialDate || todayIso())
 
   const [creatingTheme, setCreatingTheme] = useState(false)
   const [newThemeName, setNewThemeName] = useState('')
@@ -52,11 +58,13 @@ export function SessionModal({
     if (open) {
       setTopic(initialTopic || topics[0]?.code || OTHER_TOPIC_CODE)
       setThemeId(initialThemeId ?? '')
-      setStudiedOn(todayIso())
+      setDescription(initialDescription)
+      setDurationMinutes(initialDuration || 45)
+      setStudiedOn(initialDate || todayIso())
       setCreatingTheme(false)
       setNewThemeName('')
     }
-  }, [open, initialTopic, initialThemeId, topics])
+  }, [open, initialTopic, initialThemeId, initialDate, initialDescription, initialDuration, topics])
 
   useEffect(() => {
     if (!open) return
@@ -117,11 +125,11 @@ export function SessionModal({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="modal-dialog">
-        <div className="modal-header">
+      <div className="modal-sheet">
+        <div className="modal-head">
           <div>
-            <h2 id="session-modal-title">Registrar sessão de estudo</h2>
-            <p>Escolha um tópico, opcionalmente um tema específico, e salve seu estudo.</p>
+            <h2 id="session-modal-title">Anotar sessão de estudo</h2>
+            <p>Escolha o volume da estante e registre o que você estudou hoje.</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar modal">
             <CloseIcon width={18} height={18} />
@@ -131,8 +139,8 @@ export function SessionModal({
         <div className="modal-body">
           <form onSubmit={handleFormSubmit} className="form-stack">
             <div className="field">
-              <label>Tópico estudado</label>
-              <div className="topic-picker-grid" role="radiogroup" aria-label="Escolher tópico">
+              <label>Tópico</label>
+              <div className="topic-grid-pick" role="radiogroup" aria-label="Escolher tópico">
                 {topics.map((item) => {
                   const selected = topic === item.code
                   return (
@@ -141,11 +149,11 @@ export function SessionModal({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      className={`topic-pill-btn ${selected ? 'selected' : ''}`}
+                      className={`topic-pick-btn ${selected ? 'selected' : ''}`}
+                      style={{ borderLeftColor: item.color }}
                       onClick={() => handleSelectTopic(item.code)}
                       title={item.name}
                     >
-                      <span className="chip-dot" style={{ backgroundColor: item.color }} />
                       <span>{item.name}</span>
                     </button>
                   )
@@ -154,16 +162,15 @@ export function SessionModal({
             </div>
 
             <div className="field">
-              <div className="field-label-row">
-                <label htmlFor="modal-theme-select">
-                  <TagIcon width={13} height={13} /> Tema específico (opcional)
-                </label>
+              <div className="field-head-row">
+                <label htmlFor="modal-theme-select">Tema específico (opcional)</label>
                 <button
                   type="button"
                   className="btn-link"
+                  style={{ fontSize: '0.78rem' }}
                   onClick={() => setCreatingTheme((prev) => !prev)}
                 >
-                  {creatingTheme ? 'Cancelar' : '+ Novo tema'}
+                  {creatingTheme ? 'cancelar' : '+ novo tema'}
                 </button>
               </div>
 
@@ -188,8 +195,8 @@ export function SessionModal({
                     disabled={!newThemeName.trim() || addingTheme}
                     onClick={() => void handleQuickAddTheme()}
                   >
-                    <PlusIcon width={15} height={15} />
-                    {addingTheme ? '...' : 'Adicionar'}
+                    <PlusIcon width={14} height={14} />
+                    {addingTheme ? '...' : 'Criar'}
                   </button>
                 </div>
               )}
@@ -210,13 +217,13 @@ export function SessionModal({
             </div>
 
             <div className="field">
-              <label htmlFor="modal-description-input">O que você estudou?</label>
+              <label htmlFor="modal-description-input">Resumo da leitura ou prática</label>
               <input
                 id="modal-description-input"
                 className="input"
                 type="text"
                 autoFocus
-                placeholder="Ex.: Tool Calling e integração com Gemini no Spring AI"
+                placeholder="Ex.: Cap. 4 — Tool Calling e prompts estruturados"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 required
@@ -228,7 +235,7 @@ export function SessionModal({
                 <label htmlFor="modal-duration-input">Duração (minutos)</label>
                 <input
                   id="modal-duration-input"
-                  className="input tabular"
+                  className="input mono"
                   type="number"
                   min={1}
                   max={1440}
@@ -236,12 +243,12 @@ export function SessionModal({
                   onChange={(e) => setDurationMinutes(Number(e.target.value))}
                   required
                 />
-                <div className="duration-presets">
+                <div className="preset-row">
                   {DURATION_PRESETS.map((preset) => (
                     <button
                       key={preset}
                       type="button"
-                      className={`preset-btn tabular ${durationMinutes === preset ? 'active' : ''}`}
+                      className={`preset-btn ${durationMinutes === preset ? 'active' : ''}`}
                       onClick={() => setDurationMinutes(preset)}
                     >
                       {preset}m
@@ -254,7 +261,7 @@ export function SessionModal({
                 <label htmlFor="modal-date-input">Data</label>
                 <input
                   id="modal-date-input"
-                  className="input tabular"
+                  className="input mono"
                   type="date"
                   max={todayIso()}
                   value={studiedOn}
@@ -263,13 +270,13 @@ export function SessionModal({
               </div>
             </div>
 
-            <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
+            <div className="modal-foot">
+              <button type="button" className="btn btn-outline" onClick={onClose} disabled={saving}>
                 Cancelar
               </button>
               <button type="submit" className="btn btn-primary" disabled={saving || !description.trim()}>
-                <PlusIcon width={16} height={16} />
-                {saving ? 'Salvando...' : 'Salvar sessão'}
+                <FeatherIcon width={15} height={15} />
+                {saving ? 'Salvando...' : 'Salvar no diário'}
               </button>
             </div>
           </form>

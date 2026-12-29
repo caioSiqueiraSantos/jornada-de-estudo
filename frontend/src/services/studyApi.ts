@@ -8,6 +8,7 @@ import type {
   StudyTheme,
   StudyTopic,
   StudyTopicItem,
+  UpdateThemeRequest,
   WeeklyStudySummary,
 } from '../types/study'
 
@@ -52,6 +53,23 @@ export async function createTheme(topicCode: string, payload: CreateThemeRequest
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
+  if (!response.ok) throw await parseError(response)
+  return (await response.json()) as StudyTheme
+}
+
+export async function updateTheme(
+  topicCode: string,
+  themeId: string,
+  payload: UpdateThemeRequest
+): Promise<StudyTheme> {
+  const response = await fetch(
+    `${API_BASE_URL}/topics/${encodeURIComponent(topicCode)}/themes/${encodeURIComponent(themeId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }
+  )
   if (!response.ok) throw await parseError(response)
   return (await response.json()) as StudyTheme
 }

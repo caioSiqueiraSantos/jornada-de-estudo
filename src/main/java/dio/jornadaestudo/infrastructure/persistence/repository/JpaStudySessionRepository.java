@@ -72,6 +72,12 @@ public class JpaStudySessionRepository implements StudySessionRepository {
 
     @Override
     @Transactional
+    public void moveThemeSessionsToTopic(UUID themeId, String toTopicCode) {
+        entityRepository.moveThemeSessionsToTopic(themeId, StudyTopic.normalizeCode(toTopicCode));
+    }
+
+    @Override
+    @Transactional
     public void moveSessionsToTopic(String fromTopicCode, String toTopicCode) {
         entityRepository.moveSessionsToTopic(
                 StudyTopic.normalizeCode(fromTopicCode),

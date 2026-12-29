@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CalendarView } from './components/CalendarView'
 import { CreateTopicModal } from './components/CreateTopicModal'
+import { EditThemeModal } from './components/EditThemeModal'
 import {
   AlertCircleIcon,
+  CalendarIcon,
   CheckCircleIcon,
   CloseIcon,
+  FeatherIcon,
   HomeIcon,
   JournalIcon,
   LayersIcon,
   MicIcon,
   MoonIcon,
-  PlusIcon,
   RefreshIcon,
   SunIcon,
-  TargetIcon,
 } from './components/Icons'
 import { JournalView } from './components/JournalView'
-import { BrandLogo, BrandMark } from './components/Logo'
+import { BrandLogo } from './components/Logo'
 import { OverviewView } from './components/OverviewView'
+import { PlanReadingModal } from './components/PlanReadingModal'
 import { ReassignModal } from './components/ReassignModal'
 import { SessionModal } from './components/SessionModal'
 import { TopicsView } from './components/TopicsView'
@@ -32,32 +35,23 @@ import {
   reassignSession,
   registerSession,
   sendVoiceCommand,
+  updateTheme,
 } from './services/studyApi'
 import {
   OTHER_TOPIC_CODE,
+  type PlannedReading,
   type StudySession,
   type StudyTheme,
   type StudyTopicItem,
   type WeeklyStudySummary,
 } from './types/study'
-import {
-  addDaysIso,
-  formatHoursCompact,
-  formatTodayHeader,
-  todayIso,
-} from './utils/studyFormatters'
+import { addDaysIso, todayIso } from './utils/studyFormatters'
 
 type Theme = 'light' | 'dark'
-type ActiveView = 'overview' | 'journal' | 'topics' | 'voice'
+type ActiveView = 'overview' | 'journal' | 'calendar' | 'topics' | 'voice'
 
 const DEFAULT_GOAL_HOURS = 5
-
-const VIEW_TITLES: Record<ActiveView, string> = {
-  overview: 'Visão Geral',
-  journal: 'Meu Diário',
-  topics: 'Tópicos & Temas',
-  voice: 'Tutor por Voz',
-}
+const PLANNED_STORAGE_KEY = 'jornada-planned-readings'
 
 function getInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'light'
@@ -72,12 +66,23 @@ function getInitialGoalHours(): number {
   return DEFAULT_GOAL_HOURS
 }
 
+function getInitialPlannedReadings(): PlannedReading[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(PLANNED_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as PlannedReading[]) : []
+  } catch {
+    return []
+  }
+}
+
 export default function App() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [activeView, setActiveView] = useState<ActiveView>('overview')
   const [goalHours, setGoalHours] = useState<number>(getInitialGoalHours)
-  const [editingGoal, setEditingGoal] = useState(false)
-  const [goalDraft, setGoalDraft] = useState(String(goalHours))
+  const [plannedReadings, setPlannedReadings] = useState<PlannedReading[]>(getInitialPlannedReadings)
 
   // Data state
   const [topics, setTopics] = useState<StudyTopicItem[]>([])
@@ -94,10 +99,22 @@ export default function App() {
   const [sessionModalOpen, setSessionModalOpen] = useState(false)
   const [sessionModalTopic, setSessionModalTopic] = useState<string | undefined>(undefined)
   const [sessionModalThemeId, setSessionModalThemeId] = useState<string | null>(null)
+  const [sessionModalDate, setSessionModalDate] = useState<string | undefined>(undefined)
+  const [sessionModalDescription, setSessionModalDescription] = useState<string>('')
+  const [sessionModalDuration, setSessionModalDuration] = useState<number>(45)
+  const [completingPlanId, setCompletingPlanId] = useState<string | null>(null)
   const [savingSession, setSavingSession] = useState(false)
+
+  const [planModalOpen, setPlanModalOpen] = useState(false)
+  const [editingPlan, setEditingPlan] = useState<PlannedReading | null>(null)
+  const [planDefaultTopic, setPlanDefaultTopic] = useState<string | undefined>(undefined)
+  const [planDefaultDate, setPlanDefaultDate] = useState<string | undefined>(undefined)
 
   const [createTopicOpen, setCreateTopicOpen] = useState(false)
   const [savingTopic, setSavingTopic] = useState(false)
+
+  const [editingTheme, setEditingTheme] = useState<StudyTheme | null>(null)
+  const [savingTheme, setSavingTheme] = useState(false)
 
   const [reassignTarget, setReassignTarget] = useState<StudySession | null>(null)
   const [reassigning, setReassigning] = useState(false)
@@ -122,6 +139,10 @@ export default function App() {
   useEffect(() => {
     window.localStorage.setItem('jornada-weekly-goal-hours', String(goalHours))
   }, [goalHours])
+
+  useEffect(() => {
+    window.localStorage.setItem(PLANNED_STORAGE_KEY, JSON.stringify(plannedReadings))
+  }, [plannedReadings])
 
   const isCurrentWeek = referenceDate >= todayIso()
 
@@ -167,25 +188,72 @@ export default function App() {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
   }
 
-  function openNewSession(topic?: string, themeId: string | null = null) {
+  function openNewSession(
+    topic?: string,
+    themeId: string | null = null,
+    dateIso?: string,
+    description = '',
+    duration = 45,
+    fromPlanId: string | null = null
+  ) {
     setSessionModalTopic(topic ?? topics[0]?.code ?? OTHER_TOPIC_CODE)
     setSessionModalThemeId(themeId)
+    setSessionModalDate(dateIso)
+    setSessionModalDescription(description)
+    setSessionModalDuration(duration)
+    setCompletingPlanId(fromPlanId)
     setSessionModalOpen(true)
+  }
+
+  function handleOpenPlanModal(
+    editing: PlannedReading | null = null,
+    defaultTopic?: string,
+    defaultDate?: string
+  ) {
+    setEditingPlan(editing)
+    setPlanDefaultTopic(defaultTopic)
+    setPlanDefaultDate(defaultDate)
+    setPlanModalOpen(true)
+  }
+
+  function handleSavePlan(plan: Omit<PlannedReading, 'id'>, existingId?: string) {
+    if (existingId) {
+      setPlannedReadings((prev) =>
+        prev.map((item) => (item.id === existingId ? { ...plan, id: existingId } : item))
+      )
+      setNotice('Leitura planejada atualizada.')
+    } else {
+      const id =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `plan-${Date.now()}`
+      setPlannedReadings((prev) => [...prev, { ...plan, id }])
+      setNotice('Leitura adicionada ao seu plano.')
+    }
+  }
+
+  function handleDeletePlan(planId: string) {
+    setPlannedReadings((prev) => prev.filter((item) => item.id !== planId))
+    setNotice('Item removido do plano de leitura.')
+  }
+
+  function handleCompletePlan(plan: PlannedReading) {
+    const today = todayIso()
+    const targetDate = plan.plannedDate <= today ? plan.plannedDate : today
+    openNewSession(
+      plan.topic,
+      plan.themeId,
+      targetDate,
+      plan.title,
+      plan.durationMinutes,
+      plan.id
+    )
   }
 
   function goToJournal(topic?: string, themeId?: string) {
     setJournalTopic(topic ?? '')
     setJournalThemeId(themeId ?? '')
     setActiveView('journal')
-  }
-
-  function handleSaveGoal(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const parsed = Math.round(Number(goalDraft))
-    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 80) {
-      setGoalHours(parsed)
-      setEditingGoal(false)
-    }
   }
 
   async function handleRegisterSession(payload: {
@@ -200,8 +268,12 @@ export default function App() {
     setSavingSession(true)
     try {
       await registerSession(payload)
+      if (completingPlanId) {
+        setPlannedReadings((prev) => prev.filter((item) => item.id !== completingPlanId))
+        setCompletingPlanId(null)
+      }
       await loadData(referenceDate)
-      setNotice('Sessão de estudo registrada no seu caderno!')
+      setNotice('Anotação salva no seu diário de estudo.')
       return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao registrar sessão.')
@@ -222,7 +294,7 @@ export default function App() {
     try {
       const created = await createTopic(payload)
       await loadData(referenceDate)
-      setNotice(`Tópico “${created.name}” criado! Agora você pode adicionar temas dentro dele.`)
+      setNotice(`Volume “${created.name}” adicionado à sua estante.`)
       return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao criar tópico.')
@@ -242,7 +314,7 @@ export default function App() {
         setJournalThemeId('')
       }
       await loadData(referenceDate)
-      setNotice('Tópico removido. Sessões associadas foram movidas para Outro.')
+      setNotice('Tópico removido. Entradas associadas foram movidas para Outro.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao remover tópico.')
     }
@@ -254,11 +326,32 @@ export default function App() {
     try {
       const created = await createTheme(topicCode, { name })
       await loadData(referenceDate)
-      setNotice(`Tema “${created.name}” adicionado!`)
+      setNotice(`Tema “${created.name}” adicionado.`)
       return created
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao criar tema.')
       return null
+    }
+  }
+
+  async function handleUpdateTheme(
+    currentTopicCode: string,
+    themeId: string,
+    payload: { name: string; description: string; targetTopicCode: string }
+  ): Promise<boolean> {
+    setError(null)
+    setNotice(null)
+    setSavingTheme(true)
+    try {
+      const updated = await updateTheme(currentTopicCode, themeId, payload)
+      await loadData(referenceDate)
+      setNotice(`Tema “${updated.name}” atualizado.`)
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar tema.')
+      return false
+    } finally {
+      setSavingTheme(false)
     }
   }
 
@@ -271,7 +364,7 @@ export default function App() {
         setJournalThemeId('')
       }
       await loadData(referenceDate)
-      setNotice('Tema removido com sucesso.')
+      setNotice('Tema removido.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao remover tema.')
     }
@@ -288,7 +381,7 @@ export default function App() {
     try {
       await reassignSession(sessionId, { topic: topicCode, themeId })
       await loadData(referenceDate)
-      setNotice('Sessão remanejada com sucesso!')
+      setNotice('Entrada remanejada com sucesso.')
       return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao remanejar sessão.')
@@ -309,7 +402,7 @@ export default function App() {
       }
       setResponseAudioUrl(URL.createObjectURL(wavBlob))
       await loadData(referenceDate)
-      setNotice('Comando de voz processado com sucesso!')
+      setNotice('Nota de voz processada e adicionada na data correspondente.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao processar comando de voz.')
     } finally {
@@ -353,7 +446,7 @@ export default function App() {
         if (blob.size > 0) {
           const recordedFile = new File([blob], 'comando-de-voz.webm', { type: blob.type })
           setAudioFile(recordedFile)
-          setNotice('Gravação concluída! Clique em “Enviar comando de voz” para processar.')
+          setNotice('Gravação concluída. Clique em “Registrar áudio no caderno”.')
         }
       }
 
@@ -379,299 +472,236 @@ export default function App() {
     setIsRecording(false)
   }
 
-  const weeklyMinutes = summary?.totalMinutes ?? 0
-  const goalPct = Math.min(100, Math.round((weeklyMinutes / Math.max(goalHours * 60, 60)) * 100))
-
   const navItems: Array<{
     id: ActiveView
     label: string
     shortLabel: string
     icon: React.ReactNode
-    badge?: number
+    count?: number
   }> = [
-    { id: 'overview', label: 'Visão Geral', shortLabel: 'Início', icon: <HomeIcon width={18} height={18} /> },
+    { id: 'overview', label: 'Mesa de Estudo', shortLabel: 'Mesa', icon: <HomeIcon width={17} height={17} /> },
     {
       id: 'journal',
-      label: 'Meu Diário',
+      label: 'Diário',
       shortLabel: 'Diário',
-      icon: <JournalIcon width={18} height={18} />,
-      badge: sessions.length > 0 ? sessions.length : undefined,
+      icon: <JournalIcon width={17} height={17} />,
+      count: sessions.length > 0 ? sessions.length : undefined,
     },
+    { id: 'calendar', label: 'Calendário', shortLabel: 'Agenda', icon: <CalendarIcon width={17} height={17} /> },
     {
       id: 'topics',
-      label: 'Tópicos & Temas',
-      shortLabel: 'Tópicos',
-      icon: <LayersIcon width={18} height={18} />,
-      badge: topics.length > 0 ? topics.length : undefined,
+      label: 'Estante',
+      shortLabel: 'Estante',
+      icon: <LayersIcon width={17} height={17} />,
+      count: topics.length > 0 ? topics.length : undefined,
     },
-    { id: 'voice', label: 'Tutor por Voz', shortLabel: 'Voz IA', icon: <MicIcon width={18} height={18} /> },
+    { id: 'voice', label: 'Ditado', shortLabel: 'Ditado', icon: <MicIcon width={17} height={17} /> },
   ]
 
   return (
-    <div className="app-layout">
-      {/* Desktop Sidebar */}
-      <aside className="sidebar" aria-label="Navegação principal">
-        <div className="sidebar-top">
-          <BrandLogo />
+    <div className="app-shell">
+      <header className="masthead">
+        <div className="masthead-inner">
+          <button
+            type="button"
+            className="brand"
+            onClick={() => setActiveView('overview')}
+            aria-label="Voltar para a Mesa de Estudo"
+          >
+            <BrandLogo />
+          </button>
 
-          <div>
-            <div className="nav-section-label">Estudos</div>
-            <nav className="sidebar-nav">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`nav-item ${activeView === item.id ? 'active' : ''}`}
-                  aria-current={activeView === item.id ? 'page' : undefined}
-                  onClick={() => setActiveView(item.id)}
-                >
-                  <span className="nav-item-left">
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </span>
-                  {item.badge !== undefined && <span className="nav-badge">{item.badge}</span>}
-                </button>
-              ))}
-            </nav>
-          </div>
-        </div>
-
-        <div className="sidebar-bottom">
-          <div className="goal-card">
-            <div className="goal-card-header">
-              <span className="goal-card-title">
-                <TargetIcon width={14} height={14} />
-                Meta semanal
-              </span>
+          <nav className="top-nav" aria-label="Navegação principal">
+            {navItems.map((item) => (
               <button
+                key={item.id}
                 type="button"
-                className="goal-edit-btn"
-                onClick={() => {
-                  setGoalDraft(String(goalHours))
-                  setEditingGoal((prev) => !prev)
-                }}
+                className={`top-nav-btn ${activeView === item.id ? 'active' : ''}`}
+                aria-current={activeView === item.id ? 'page' : undefined}
+                onClick={() => setActiveView(item.id)}
               >
-                {editingGoal ? 'Fechar' : 'Ajustar'}
+                <span>{item.label}</span>
+                {item.count !== undefined && <span className="nav-count">{item.count}</span>}
               </button>
-            </div>
+            ))}
+          </nav>
 
-            {editingGoal ? (
-              <form onSubmit={handleSaveGoal} className="goal-editor">
-                <input
-                  type="number"
-                  min={1}
-                  max={80}
-                  value={goalDraft}
-                  onChange={(e) => setGoalDraft(e.target.value)}
-                  aria-label="Meta semanal em horas"
-                />
-                <span className="goal-editor-label">h/sem</span>
-                <button type="submit" className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }}>
-                  OK
-                </button>
-              </form>
-            ) : (
-              <>
-                <div className="goal-numbers tabular">
-                  <span>
-                    <strong>{formatHoursCompact(weeklyMinutes)}</strong> de {goalHours}h
-                  </span>
-                  <span>{goalPct}%</span>
-                </div>
-                <div className="goal-track">
-                  <div className="goal-fill" style={{ width: `${goalPct}%` }} />
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="sidebar-footer-row">
-            <span className={`status-pill ${apiStatus}`}>
+          <div className="masthead-actions">
+            <span className={`status-dot-wrap ${apiStatus}`} title="Estado da API Spring Boot">
               <span className="status-dot" />
-              {apiStatus === 'online'
-                ? 'API conectada'
-                : apiStatus === 'offline'
-                  ? 'API offline'
-                  : 'Conectando...'}
+              {apiStatus === 'online' ? 'online' : apiStatus === 'offline' ? 'offline' : '...'}
             </span>
+
+            <button
+              type="button"
+              className="lamp-toggle"
+              onClick={toggleTheme}
+              aria-label={theme === 'light' ? 'Ativar modo noturno' : 'Ativar modo diurno'}
+              title={theme === 'light' ? 'Leitura noturna' : 'Leitura diurna'}
+            >
+              {theme === 'light' ? <MoonIcon width={16} height={16} /> : <SunIcon width={16} height={16} />}
+            </button>
+
+            <button type="button" className="btn btn-primary" onClick={() => openNewSession()}>
+              <FeatherIcon width={15} height={15} />
+              <span className="btn-label-sm">Anotar estudo</span>
+            </button>
           </div>
         </div>
-      </aside>
+      </header>
 
-      {/* Main Column */}
-      <div className="main-area">
-        <header className="topbar">
-          <div className="topbar-inner">
-            <div className="topbar-mobile-brand">
-              <BrandMark className="brand-mark" />
-              <span className="brand-name">Jornada</span>
+      <main className="page-content">
+        {error && (
+          <div className={`notice-bar ${apiStatus === 'offline' ? 'warning' : 'error'}`} role="alert">
+            <div className="notice-content">
+              <AlertCircleIcon width={16} height={16} />
+              <span>
+                {apiStatus === 'offline'
+                  ? 'O backend Spring Boot parece estar offline em http://localhost:8080.'
+                  : error}
+              </span>
             </div>
-
-            <div className="topbar-title-block">
-              <h1 className="topbar-page-title">{VIEW_TITLES[activeView]}</h1>
-              <span className="topbar-date">{formatTodayHeader()}</span>
-            </div>
-
-            <div className="topbar-actions">
-              <button
-                type="button"
-                className="icon-circle-btn"
-                onClick={toggleTheme}
-                aria-label={theme === 'light' ? 'Ativar modo noturno' : 'Ativar modo claro'}
-                title={theme === 'light' ? 'Mudar para modo noturno' : 'Mudar para modo claro'}
-              >
-                {theme === 'light' ? <MoonIcon width={17} height={17} /> : <SunIcon width={17} height={17} />}
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => openNewSession()}
-              >
-                <PlusIcon width={16} height={16} />
-                <span className="btn-label-hide-sm">Registrar estudo</span>
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <main className="page-content">
-          {error && (
-            <div className={`banner ${apiStatus === 'offline' ? 'warning' : 'error'}`} role="alert">
-              <div className="banner-content">
-                <AlertCircleIcon width={17} height={17} />
-                <span>
-                  {apiStatus === 'offline'
-                    ? 'Não foi possível conectar ao backend Spring Boot em http://localhost:8080.'
-                    : error}
-                </span>
-              </div>
-              <div className="banner-actions">
-                {apiStatus === 'offline' && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => void loadData(referenceDate)}
-                  >
-                    <RefreshIcon width={13} height={13} />
-                    Tentar novamente
-                  </button>
-                )}
+            <div className="notice-actions">
+              {apiStatus === 'offline' && (
                 <button
                   type="button"
-                  className="icon-btn"
-                  onClick={() => setError(null)}
-                  aria-label="Fechar aviso"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => void loadData(referenceDate)}
                 >
-                  <CloseIcon width={15} height={15} />
+                  <RefreshIcon width={13} height={13} />
+                  Reconectar
                 </button>
-              </div>
-            </div>
-          )}
-
-          {notice && (
-            <div className="banner success" role="status">
-              <div className="banner-content">
-                <CheckCircleIcon width={17} height={17} />
-                <span>{notice}</span>
-              </div>
+              )}
               <button
                 type="button"
                 className="icon-btn"
-                onClick={() => setNotice(null)}
-                aria-label="Fechar notificação"
+                onClick={() => setError(null)}
+                aria-label="Fechar aviso"
               >
                 <CloseIcon width={15} height={15} />
               </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {activeView === 'overview' && (
-            <OverviewView
-              topics={topics}
-              sessions={sessions}
-              summary={summary}
-              goalHours={goalHours}
-              isCurrentWeek={isCurrentWeek}
-              onPrevWeek={() => setReferenceDate((d) => addDaysIso(d, -7))}
-              onNextWeek={() => {
-                const next = addDaysIso(referenceDate, 7)
-                const today = todayIso()
-                setReferenceDate(next > today ? today : next)
-              }}
-              onTodayWeek={() => setReferenceDate(todayIso())}
-              onOpenNewSession={(t) => openNewSession(t)}
-              onReassignSession={setReassignTarget}
-              onGoToJournal={goToJournal}
-              onGoToVoice={() => setActiveView('voice')}
-              isRecording={isRecording}
-              recordingSeconds={recordingSeconds}
-              audioFile={audioFile}
-              sendingAudio={sendingAudio}
-              responseAudioUrl={responseAudioUrl}
-              onStartRecording={startRecording}
-              onStopRecording={stopRecording}
-              onSelectFile={setAudioFile}
-              onSubmitAudio={handleVoiceUpload}
-            />
-          )}
+        {notice && (
+          <div className="notice-bar" role="status">
+            <div className="notice-content">
+              <CheckCircleIcon width={16} height={16} />
+              <span>{notice}</span>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setNotice(null)}
+              aria-label="Fechar notificação"
+            >
+              <CloseIcon width={15} height={15} />
+            </button>
+          </div>
+        )}
 
-          {activeView === 'journal' && (
-            <JournalView
-              topics={topics}
-              sessions={sessions}
-              selectedTopic={journalTopic}
-              selectedThemeId={journalThemeId}
-              onSelectTopic={setJournalTopic}
-              onSelectThemeId={setJournalThemeId}
-              onOpenNewSession={openNewSession}
-              onReassignSession={setReassignTarget}
-            />
-          )}
+        {activeView === 'overview' && (
+          <OverviewView
+            topics={topics}
+            sessions={sessions}
+            summary={summary}
+            goalHours={goalHours}
+            plannedReadings={plannedReadings}
+            isCurrentWeek={isCurrentWeek}
+            onSaveGoal={setGoalHours}
+            onPrevWeek={() => setReferenceDate((d) => addDaysIso(d, -7))}
+            onNextWeek={() => {
+              const next = addDaysIso(referenceDate, 7)
+              const today = todayIso()
+              setReferenceDate(next > today ? today : next)
+            }}
+            onTodayWeek={() => setReferenceDate(todayIso())}
+            onOpenNewSession={(t) => openNewSession(t)}
+            onCompletePlan={handleCompletePlan}
+            onOpenPlanModal={(editing, defaultTopic) => handleOpenPlanModal(editing ?? null, defaultTopic)}
+            onDeletePlan={handleDeletePlan}
+            onReassignSession={setReassignTarget}
+            onGoToJournal={goToJournal}
+            onGoToVoice={() => setActiveView('voice')}
+            isRecording={isRecording}
+            recordingSeconds={recordingSeconds}
+            audioFile={audioFile}
+            sendingAudio={sendingAudio}
+            responseAudioUrl={responseAudioUrl}
+            onStartRecording={startRecording}
+            onStopRecording={stopRecording}
+            onSelectFile={setAudioFile}
+            onSubmitAudio={handleVoiceUpload}
+          />
+        )}
 
-          {activeView === 'topics' && (
-            <TopicsView
-              topics={topics}
-              sessions={sessions}
-              summary={summary}
-              onFilterJournal={goToJournal}
-              onOpenNewSession={(t) => openNewSession(t)}
-              onOpenCreateTopic={() => setCreateTopicOpen(true)}
-              onDeleteTopic={handleDeleteTopic}
-              onCreateTheme={handleCreateTheme}
-              onDeleteTheme={handleDeleteTheme}
-            />
-          )}
+        {activeView === 'journal' && (
+          <JournalView
+            topics={topics}
+            sessions={sessions}
+            selectedTopic={journalTopic}
+            selectedThemeId={journalThemeId}
+            onSelectTopic={setJournalTopic}
+            onSelectThemeId={setJournalThemeId}
+            onOpenNewSession={(t, th) => openNewSession(t, th)}
+            onReassignSession={setReassignTarget}
+          />
+        )}
 
-          {activeView === 'voice' && (
-            <VoiceStudio
-              variant="full"
-              isRecording={isRecording}
-              recordingSeconds={recordingSeconds}
-              audioFile={audioFile}
-              sendingAudio={sendingAudio}
-              responseAudioUrl={responseAudioUrl}
-              onStartRecording={startRecording}
-              onStopRecording={stopRecording}
-              onSelectFile={setAudioFile}
-              onSubmitAudio={handleVoiceUpload}
-            />
-          )}
-        </main>
+        {activeView === 'calendar' && (
+          <CalendarView
+            topics={topics}
+            sessions={sessions}
+            plannedReadings={plannedReadings}
+            onOpenNewSession={(t, th, d) => openNewSession(t, th, d)}
+            onOpenPlanModal={handleOpenPlanModal}
+            onCompletePlan={handleCompletePlan}
+            onReassignSession={setReassignTarget}
+          />
+        )}
 
-        <footer className="footer">
-          <span>Jornada de Estudo · Seu caderno inteligente de estudos</span>
-          <span>Spring Boot · Spring AI (Gemini) · React</span>
-        </footer>
-      </div>
+        {activeView === 'topics' && (
+          <TopicsView
+            topics={topics}
+            sessions={sessions}
+            summary={summary}
+            onFilterJournal={goToJournal}
+            onOpenNewSession={(t) => openNewSession(t)}
+            onOpenCreateTopic={() => setCreateTopicOpen(true)}
+            onDeleteTopic={handleDeleteTopic}
+            onCreateTheme={handleCreateTheme}
+            onEditTheme={setEditingTheme}
+          />
+        )}
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="mobile-nav" aria-label="Navegação mobile">
+        {activeView === 'voice' && (
+          <VoiceStudio
+            variant="full"
+            isRecording={isRecording}
+            recordingSeconds={recordingSeconds}
+            audioFile={audioFile}
+            sendingAudio={sendingAudio}
+            responseAudioUrl={responseAudioUrl}
+            onStartRecording={startRecording}
+            onStopRecording={stopRecording}
+            onSelectFile={setAudioFile}
+            onSubmitAudio={handleVoiceUpload}
+          />
+        )}
+      </main>
+
+      <footer className="site-footer">
+        <span>Jornada de Estudo — caderno de leituras, tópicos e notas por voz.</span>
+        <span className="site-footer-mono">SPRING BOOT · SPRING AI · REACT</span>
+      </footer>
+
+      <nav className="mobile-bar" aria-label="Navegação mobile">
         {navItems.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={`mobile-nav-btn ${activeView === item.id ? 'active' : ''}`}
+            className={`mobile-bar-btn ${activeView === item.id ? 'active' : ''}`}
             aria-current={activeView === item.id ? 'page' : undefined}
             onClick={() => setActiveView(item.id)}
           >
@@ -687,10 +717,26 @@ export default function App() {
         topics={topics}
         initialTopic={sessionModalTopic}
         initialThemeId={sessionModalThemeId}
+        initialDate={sessionModalDate}
+        initialDescription={sessionModalDescription}
+        initialDuration={sessionModalDuration}
         saving={savingSession}
-        onClose={() => setSessionModalOpen(false)}
+        onClose={() => {
+          setSessionModalOpen(false)
+          setCompletingPlanId(null)
+        }}
         onCreateTheme={handleCreateTheme}
         onSubmit={handleRegisterSession}
+      />
+
+      <PlanReadingModal
+        open={planModalOpen}
+        topics={topics}
+        editing={editingPlan}
+        defaultTopic={planDefaultTopic}
+        defaultDate={planDefaultDate}
+        onClose={() => setPlanModalOpen(false)}
+        onSave={handleSavePlan}
       />
 
       <CreateTopicModal
@@ -698,6 +744,16 @@ export default function App() {
         saving={savingTopic}
         onClose={() => setCreateTopicOpen(false)}
         onSubmit={handleCreateTopic}
+      />
+
+      <EditThemeModal
+        theme={editingTheme}
+        topics={topics}
+        saving={savingTheme}
+        onClose={() => setEditingTheme(null)}
+        onViewInJournal={goToJournal}
+        onDelete={handleDeleteTheme}
+        onSubmit={handleUpdateTheme}
       />
 
       <ReassignModal

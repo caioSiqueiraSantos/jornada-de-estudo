@@ -55,4 +55,14 @@ public class StudyTheme {
     public static StudyTheme create(String topicCode, String name, String description) {
         return new StudyTheme(UUID.randomUUID(), topicCode, name, description, Instant.now());
     }
+
+    public StudyTheme update(String newTopicCode, String newName, String newDescription) {
+        return new StudyTheme(
+                this.id,
+                (newTopicCode == null || newTopicCode.isBlank()) ? this.topicCode : newTopicCode,
+                newName,
+                newDescription,
+                this.createdAt
+        );
+    }
 }

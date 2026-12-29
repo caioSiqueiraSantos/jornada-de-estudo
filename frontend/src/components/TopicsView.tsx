@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import {
-  getTopicMonogram,
-  hexToSoftBg,
   OTHER_TOPIC_CODE,
   type StudySession,
   type StudyTheme,
@@ -9,7 +7,7 @@ import {
   type WeeklyStudySummary,
 } from '../types/study'
 import { formatDuration } from '../utils/studyFormatters'
-import { ArrowRightIcon, CloseIcon, CompassIcon, PlusIcon, TagIcon, TrashIcon } from './Icons'
+import { ArrowRightIcon, FeatherIcon, PencilIcon, PlusIcon, TrashIcon } from './Icons'
 
 interface TopicsViewProps {
   topics: StudyTopicItem[]
@@ -20,7 +18,7 @@ interface TopicsViewProps {
   onOpenCreateTopic: () => void
   onDeleteTopic: (topicCode: string) => Promise<void>
   onCreateTheme: (topicCode: string, name: string) => Promise<StudyTheme | null>
-  onDeleteTheme: (topicCode: string, themeId: string) => Promise<void>
+  onEditTheme: (theme: StudyTheme) => void
 }
 
 export function TopicsView({
@@ -32,7 +30,7 @@ export function TopicsView({
   onOpenCreateTopic,
   onDeleteTopic,
   onCreateTheme,
-  onDeleteTheme,
+  onEditTheme,
 }: TopicsViewProps) {
   const [addingThemeFor, setAddingThemeFor] = useState<string | null>(null)
   const [themeDraft, setThemeDraft] = useState('')
@@ -54,35 +52,28 @@ export function TopicsView({
 
   return (
     <div className="view-fade">
-      <section className="card">
-        <div className="card-header" style={{ marginBottom: 0 }}>
-          <div className="card-title-group">
-            <span className="card-icon">
-              <CompassIcon width={18} height={18} />
-            </span>
-            <div>
-              <h2>Seus tópicos e temas</h2>
-              <p className="card-subtitle">
-                Crie novos tópicos e adicione temas específicos dentro deles. A IA usa esse catálogo
-                para classificar suas sessões automaticamente.
-              </p>
-            </div>
-          </div>
-
-          <div className="topics-header-actions">
-            <span className="journal-stats-pill tabular">
-              {topics.length} tópicos · {formatDuration(totalAllMinutes)}
-            </span>
-            <button type="button" className="btn btn-primary" onClick={onOpenCreateTopic}>
-              <PlusIcon width={16} height={16} />
-              Novo tópico
-            </button>
-          </div>
+      <header className="page-masthead">
+        <div>
+          <span className="desk-kicker">Catálogo pessoal</span>
+          <h1>Estante de tópicos</h1>
+          <p>
+            Cada volume representa um assunto de estudo. Adicione temas específicos dentro deles
+            para organizar suas leituras e orientar o ditado por voz.
+          </p>
         </div>
-      </section>
+        <div className="page-masthead-right">
+          <span className="catalog-stat">
+            {topics.length} volumes · {formatDuration(totalAllMinutes)}
+          </span>
+          <button type="button" className="btn btn-primary" onClick={onOpenCreateTopic}>
+            <PlusIcon width={16} height={16} />
+            Novo tópico
+          </button>
+        </div>
+      </header>
 
-      <div className="topics-grid">
-        {topics.map((topic) => {
+      <div className="shelf-grid">
+        {topics.map((topic, index) => {
           const topicSessions = sessions.filter((s) => s.topic === topic.code)
           const totalTopicMinutes = topicSessions.reduce((acc, s) => acc + s.durationMinutes, 0)
           const weeklyMinutes = summary?.minutesByTopic[topic.code] ?? 0
@@ -94,36 +85,23 @@ export function TopicsView({
           const isConfirmingDelete = confirmDeleteCode === topic.code
 
           return (
-            <article key={topic.code} className="topic-card">
-              <span
-                className="topic-card-accent"
-                style={{ backgroundColor: topic.color }}
-                aria-hidden="true"
-              />
-
+            <article
+              key={topic.code}
+              className="volume-card"
+              style={{ borderLeftColor: topic.color }}
+            >
               <div>
-                <div className="topic-card-top">
-                  <span
-                    className="topic-monogram"
-                    style={{
-                      backgroundColor: hexToSoftBg(topic.color),
-                      color: topic.color,
-                    }}
-                  >
-                    {getTopicMonogram(topic)}
+                <div className="volume-head">
+                  <span className="volume-code">
+                    VOL. {String(index + 1).padStart(2, '0')}
                   </span>
 
-                  <div className="topic-card-badges">
-                    {isRecommended && (
-                      <span className="recommended-pill">
-                        <CompassIcon width={11} height={11} />
-                        Foco
-                      </span>
-                    )}
+                  <div className="volume-badges">
+                    {isRecommended && <span className="volume-suggest">sugerido</span>}
                     {!isOther && !isConfirmingDelete && (
                       <button
                         type="button"
-                        className="topic-delete-icon"
+                        className="volume-trash"
                         onClick={() => setConfirmDeleteCode(topic.code)}
                         title={`Remover tópico ${topic.name}`}
                         aria-label={`Remover tópico ${topic.name}`}
@@ -135,14 +113,15 @@ export function TopicsView({
                 </div>
 
                 {isConfirmingDelete && (
-                  <div className="inline-confirm-box">
+                  <div className="inline-confirm">
                     <span>
-                      Remover <strong>{topic.name}</strong>? Sessões irão para Outro.
+                      Remover <strong>{topic.name}</strong>? As entradas serão movidas para{' '}
+                      <em>Outro</em>.
                     </span>
-                    <div className="inline-confirm-actions">
+                    <div className="inline-confirm-btns">
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
+                        className="btn btn-outline btn-sm"
                         onClick={() => setConfirmDeleteCode(null)}
                       >
                         Cancelar
@@ -161,51 +140,44 @@ export function TopicsView({
                   </div>
                 )}
 
-                <h3 className="topic-card-title">{topic.name}</h3>
-                {topic.description && <p className="topic-card-desc">{topic.description}</p>}
+                <h2 className="volume-title">{topic.name}</h2>
+                {topic.description && <p className="volume-desc">{topic.description}</p>}
 
-                {/* Themes inside topic */}
-                <div className="topic-themes-block">
-                  <div className="topic-themes-header">
-                    <span className="topic-themes-label">
-                      <TagIcon width={11} height={11} />
-                      Temas ({topic.themes.length})
-                    </span>
+                <div className="volume-themes">
+                  <div className="volume-themes-top">
+                    <span>Temas ({topic.themes.length})</span>
                     <button
                       type="button"
                       className="btn-link"
-                      style={{ fontSize: '0.73rem' }}
+                      style={{ fontSize: '0.73rem', fontFamily: 'var(--font-sans)' }}
                       onClick={() => {
                         setThemeDraft('')
                         setAddingThemeFor(isAddingHere ? null : topic.code)
                       }}
                     >
-                      {isAddingHere ? 'Fechar' : '+ Tema'}
+                      {isAddingHere ? 'fechar' : '+ tema'}
                     </button>
                   </div>
 
                   {topic.themes.length > 0 && (
-                    <div className="topic-themes-list">
+                    <div className="volume-themes-list">
                       {topic.themes.map((theme) => (
-                        <span key={theme.id} className="theme-manage-pill">
-                          <button
-                            type="button"
-                            className="theme-manage-name"
-                            onClick={() => onFilterJournal(topic.code, theme.id)}
-                            title={`Filtrar diário por ${theme.name}`}
-                          >
-                            {theme.name}
-                          </button>
-                          <button
-                            type="button"
-                            className="theme-manage-remove"
-                            onClick={() => void onDeleteTheme(topic.code, theme.id)}
-                            aria-label={`Remover tema ${theme.name}`}
-                            title={`Remover tema ${theme.name}`}
-                          >
-                            <CloseIcon width={11} height={11} />
-                          </button>
-                        </span>
+                        <button
+                          key={theme.id}
+                          type="button"
+                          className="theme-bookmark theme-bookmark-edit"
+                          onClick={() => onEditTheme(theme)}
+                          title={
+                            theme.description
+                              ? `${theme.name} — ${theme.description} (clique para editar)`
+                              : `Editar tema ${theme.name}`
+                          }
+                        >
+                          <span className="theme-bookmark-name">{theme.name}</span>
+                          <span className="theme-bookmark-pencil" aria-hidden="true">
+                            <PencilIcon width={10} height={10} />
+                          </span>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -238,52 +210,39 @@ export function TopicsView({
                   )}
 
                   {!isAddingHere && topic.themes.length === 0 && (
-                    <span className="topic-themes-empty">Nenhum tema específico ainda</span>
+                    <span className="volume-empty-note">Nenhum capítulo ou tema adicionado</span>
                   )}
                 </div>
               </div>
 
-              <div>
-                <div className="topic-card-metrics tabular">
+              <div className="volume-footer">
+                <div className="volume-stats">
                   <strong>{formatDuration(totalTopicMinutes)}</strong>
                   <span>
-                    {topicSessions.length}{' '}
-                    {topicSessions.length === 1 ? 'sessão' : 'sessões'}
+                    sem: {formatDuration(weeklyMinutes)} · {topicSessions.length}{' '}
+                    {topicSessions.length === 1 ? 'entrada' : 'entradas'}
                   </span>
                 </div>
-                <div className="progress-track" aria-label={`${sharePct}% do tempo total`}>
+                <div className="volume-bar-track" aria-label={`${sharePct}% do tempo total`}>
                   <div
-                    className="progress-fill"
-                    style={{
-                      width: `${sharePct}%`,
-                      backgroundColor: topic.color,
-                    }}
+                    className="volume-bar-fill"
+                    style={{ width: `${sharePct}%`, backgroundColor: topic.color }}
                   />
                 </div>
-                <div
-                  className="topic-card-metrics tabular"
-                  style={{ marginTop: '0.38rem', marginBottom: '0.85rem', fontSize: '0.73rem' }}
-                >
-                  <span>Semana: {formatDuration(weeklyMinutes)}</span>
-                  <span>{sharePct}% do total</span>
-                </div>
-
-                <div className="topic-card-actions">
+                <div className="volume-actions">
                   <button
                     type="button"
-                    className="btn btn-soft btn-sm"
-                    style={{ flex: 1 }}
+                    className="btn-link"
                     onClick={() => onOpenNewSession(topic.code)}
                   >
-                    <PlusIcon width={13} height={13} /> Estudar
+                    <FeatherIcon width={13} height={13} /> Anotar
                   </button>
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="btn-link muted"
                     onClick={() => onFilterJournal(topic.code)}
-                    title={`Ver sessões de ${topic.name}`}
                   >
-                    Ver <ArrowRightIcon width={13} height={13} />
+                    Abrir notas <ArrowRightIcon width={13} height={13} />
                   </button>
                 </div>
               </div>

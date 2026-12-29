@@ -21,5 +21,7 @@ public interface StudySessionRepository {
 
     void clearThemeFromSessions(UUID themeId);
 
+    void moveThemeSessionsToTopic(UUID themeId, String toTopicCode);
+
     void moveSessionsToTopic(String fromTopicCode, String toTopicCode);
 }

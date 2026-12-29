@@ -1,10 +1,10 @@
 import { formatRecordingTime } from '../utils/studyFormatters'
-import { MicIcon, SendIcon, SparklesIcon, StopIcon, UploadIcon, VolumeIcon } from './Icons'
+import { MicIcon, SendIcon, StopIcon, UploadIcon, VolumeIcon } from './Icons'
 
 const EXAMPLE_PHRASES = [
-  '“Estudei 45 min de Spring AI hoje sobre Tool Calling”',
+  '“Estudei 45 minutos de Spring AI hoje sobre Tool Calling.”',
   '“Qual foi meu resumo de estudos desta semana?”',
-  '“Liste minhas sessões de Banco de Dados”',
+  '“Li por meia hora sobre índices no Banco de Dados.”',
 ]
 
 interface VoiceStudioProps {
@@ -34,75 +34,55 @@ export function VoiceStudio({
 }: VoiceStudioProps) {
   const isFull = variant === 'full'
 
-  const studioCard = (
-    <section className="card voice-studio-card" aria-labelledby={`voice-title-${variant}`}>
-      <div className="card-header">
-        <div className="card-title-group">
-          <span className="card-icon">
-            <SparklesIcon width={17} height={17} />
-          </span>
-          <div>
-            <h3 id={`voice-title-${variant}`}>Tutor por Voz IA</h3>
-            <p className="card-subtitle">Fale naturalmente · Spring AI + Gemini</p>
-          </div>
-        </div>
+  const notebookSheet = (
+    <section className="dictation-sheet" aria-labelledby={`dictation-title-${variant}`}>
+      <div className="dictation-head">
+        <span className="dictation-kicker">Nota por voz</span>
+        <h3 id={`dictation-title-${variant}`}>Ditado do caderno</h3>
+        <p>Fale como se estivesse narrando ao lado do livro aberto.</p>
       </div>
 
       <form onSubmit={onSubmitAudio} className="form-stack">
-        <div className="voice-hero-box">
-          <div className={`mic-orb-wrap ${isRecording ? 'recording' : ''} ${isFull ? 'large' : ''}`}>
-            <span className="mic-orb-ring" aria-hidden="true" />
-            <button
-              type="button"
-              className={`mic-orb-btn ${isRecording ? 'recording' : ''}`}
-              onClick={isRecording ? onStopRecording : onStartRecording}
-              disabled={sendingAudio}
-              aria-label={isRecording ? 'Parar gravação' : 'Iniciar gravação de voz'}
-            >
-              {isRecording ? (
-                <StopIcon width={isFull ? 24 : 20} height={isFull ? 24 : 20} />
-              ) : (
-                <MicIcon width={isFull ? 28 : 24} height={isFull ? 28 : 24} />
-              )}
-            </button>
-          </div>
+        <div className="dictation-controls">
+          <button
+            type="button"
+            className={`rec-button ${isRecording ? 'recording' : ''}`}
+            onClick={isRecording ? onStopRecording : onStartRecording}
+            disabled={sendingAudio}
+            aria-label={isRecording ? 'Parar gravação' : 'Iniciar gravação de voz'}
+          >
+            {isRecording ? <StopIcon width={18} height={18} /> : <MicIcon width={21} height={21} />}
+          </button>
 
-          <div>
-            <div className="voice-status-title tabular">
+          <div className="rec-copy">
+            <span className={`rec-status ${isRecording ? 'mono' : ''}`}>
               {isRecording
                 ? `Gravando · ${formatRecordingTime(recordingSeconds)}`
                 : sendingAudio
-                  ? 'Processando com Gemini...'
+                  ? 'Transcrevendo e organizando...'
                   : audioFile
                     ? 'Áudio pronto para envio'
-                    : 'Toque no microfone para começar'}
-            </div>
-            <div className="voice-status-sub">
+                    : 'Pressione para ditar'}
+            </span>
+            <span className="rec-sub">
               {isRecording
-                ? 'Fale seu registro ou dúvida de estudo. Toque para finalizar.'
-                : 'Registre sessões, peça seu resumo semanal ou consulte seus tópicos sem digitar.'}
-            </div>
+                ? 'Conte o assunto, o tempo e a data. Toque para encerrar.'
+                : 'A IA identifica seu tópico e tema na estante automaticamente.'}
+            </span>
           </div>
         </div>
 
-        <label className={`dropzone ${audioFile ? 'has-file' : ''}`}>
+        <label className={`upload-link ${audioFile ? 'has-file' : ''}`}>
           <input
             type="file"
             accept="audio/*"
             onChange={(e) => onSelectFile(e.target.files?.[0] ?? null)}
           />
-          <span className="dropzone-icon">
-            <UploadIcon width={16} height={16} />
-          </span>
-          <span className="dropzone-copy">
-            <span className="dropzone-title">
-              {audioFile ? audioFile.name : 'Ou envie um arquivo de áudio'}
-            </span>
-            <span className="dropzone-hint">
-              {audioFile
-                ? `${Math.max(1, Math.round(audioFile.size / 1024))} KB · clique para trocar`
-                : 'MP3, M4A, WAV ou WEBM'}
-            </span>
+          <UploadIcon width={15} height={15} />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {audioFile
+              ? `${audioFile.name} (${Math.max(1, Math.round(audioFile.size / 1024))} KB)`
+              : 'Ou anexar arquivo de áudio (MP3, M4A, WAV, WEBM)'}
           </span>
         </label>
 
@@ -112,87 +92,85 @@ export function VoiceStudio({
           disabled={!audioFile || sendingAudio || isRecording}
         >
           <SendIcon width={15} height={15} />
-          {sendingAudio ? 'Enviando para o Gemini...' : 'Enviar comando de voz'}
+          {sendingAudio ? 'Processando nota...' : 'Registrar áudio no caderno'}
         </button>
 
         {responseAudioUrl && (
-          <div className="audio-response">
-            <span className="audio-response-label">
-              <VolumeIcon width={14} height={14} />
-              Resposta em áudio do tutor
+          <div className="audio-reply">
+            <span className="audio-reply-label">
+              <VolumeIcon width={13} height={13} />
+              Resposta falada
             </span>
             <audio controls src={responseAudioUrl} autoPlay />
           </div>
         )}
 
-        <div className="prompt-hints">
-          <span className="prompt-hints-label">Experimente dizer</span>
-          <div className="hint-chips-wrap">
-            {(isFull ? EXAMPLE_PHRASES : EXAMPLE_PHRASES.slice(0, 2)).map((phrase) => (
-              <span key={phrase} className="hint-chip">
-                {phrase}
-              </span>
-            ))}
-          </div>
+        <div className="quote-examples">
+          <span className="quote-label">Exemplos de ditado</span>
+          {(isFull ? EXAMPLE_PHRASES : EXAMPLE_PHRASES.slice(0, 2)).map((phrase) => (
+            <p key={phrase} className="quote-line">
+              {phrase}
+            </p>
+          ))}
         </div>
       </form>
     </section>
   )
 
-  if (!isFull) {
-    return studioCard
-  }
+  if (!isFull) return notebookSheet
 
   return (
     <div className="view-fade">
-      <div className="voice-full-grid">
-        {studioCard}
+      <header className="page-masthead">
+        <div>
+          <span className="desk-kicker">Estúdio de leitura</span>
+          <h1>Ditado por voz</h1>
+          <p>
+            Dite suas sessões de estudo ao encerrar uma leitura. O assistente transcreve, escolhe o
+            melhor tópico da sua estante e responde em voz alta.
+          </p>
+        </div>
+      </header>
 
-        <section className="card" aria-labelledby="how-voice-works-title">
-          <div className="card-header">
-            <div className="card-title-group">
-              <span className="card-icon">
-                <VolumeIcon width={17} height={17} />
-              </span>
-              <div>
-                <h3 id="how-voice-works-title">Como o assistente funciona</h3>
-                <p className="card-subtitle">Fluxo integrado ao backend Spring Boot</p>
-              </div>
-            </div>
+      <div className="voice-page-grid">
+        {notebookSheet}
+
+        <div className="voice-aside">
+          <div className="voice-art-frame">
+            <img
+              src="/images/voice-notebook.jpg"
+              alt="Microfone de mesa em latão ao lado de livros encadernados e caderno pautado"
+              className="voice-art"
+            />
           </div>
 
-          <div className="pipeline-steps">
-            <div className="pipeline-step">
-              <span className="step-num">1</span>
+          <div className="roman-steps">
+            <div className="roman-step">
+              <span className="roman-num">I.</span>
               <div>
-                <strong>Transcrição inteligente (STT)</strong>
-                <span>O áudio gravado ou enviado é transcrito automaticamente pelo Gemini.</span>
+                <strong>Fale livremente</strong>
+                <span>Diga o assunto estudado, quanto tempo durou e o dia, se não foi hoje.</span>
               </div>
             </div>
-
-            <div className="pipeline-step">
-              <span className="step-num">2</span>
+            <div className="roman-step">
+              <span className="roman-num">II.</span>
               <div>
-                <strong>Classificação inteligente (Tool Calling)</strong>
+                <strong>Catalogação automática</strong>
                 <span>
-                  A IA verifica seus tópicos e temas cadastrados. Se não encontrar algo similar,
-                  salva em <strong>Outro</strong> para você remanejar quando quiser.
+                  A IA consulta seus tópicos e temas. Se nada combinar, guarda em{' '}
+                  <em>Outro</em> para você remanejar depois.
                 </span>
               </div>
             </div>
-
-            <div className="pipeline-step">
-              <span className="step-num">3</span>
+            <div className="roman-step">
+              <span className="roman-num">III.</span>
               <div>
-                <strong>Resposta em voz (TTS)</strong>
-                <span>
-                  Você recebe o retorno em áudio WAV aqui mesmo e a lista de estudos é atualizada na
-                  hora.
-                </span>
+                <strong>Confirmação em voz</strong>
+                <span>Receba um retorno falado curto enquanto seu diário é atualizado na hora.</span>
               </div>
             </div>
           </div>
-        </section>
+        </div>
       </div>
     </div>
   )

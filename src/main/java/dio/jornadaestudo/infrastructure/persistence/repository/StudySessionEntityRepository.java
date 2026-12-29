@@ -25,6 +25,10 @@ public interface StudySessionEntityRepository extends JpaRepository<StudySession
     void clearThemeFromSessions(@Param("themeId") UUID themeId);
 
     @Modifying
+    @Query("UPDATE StudySessionEntity s SET s.topic = :toTopicCode WHERE s.themeId = :themeId")
+    void moveThemeSessionsToTopic(@Param("themeId") UUID themeId, @Param("toTopicCode") String toTopicCode);
+
+    @Modifying
     @Query("UPDATE StudySessionEntity s SET s.topic = :toTopicCode, s.themeId = null WHERE s.topic = :fromTopicCode")
     void moveSessionsToTopic(@Param("fromTopicCode") String fromTopicCode, @Param("toTopicCode") String toTopicCode);
 }

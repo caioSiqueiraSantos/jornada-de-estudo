@@ -3,15 +3,15 @@ export type StudyTopic = string
 export const OTHER_TOPIC_CODE = 'OTHER'
 
 export const TOPIC_COLOR_PALETTE = [
-  '#1d4ed8', // Royal Blue
-  '#0284c7', // Sky Blue
-  '#0d9488', // Teal
-  '#16a34a', // Emerald
-  '#7c3aed', // Violet
-  '#ea580c', // Orange
-  '#e11d48', // Rose
-  '#d97706', // Amber
-  '#475569', // Slate
+  '#1e4d3b', // Oxford Forest Green
+  '#b3472f', // Terracotta Bookmark
+  '#2c4c6b', // Prussian Slate
+  '#a87b22', // Antique Brass
+  '#6b3f5e', // Plum Cloth
+  '#2f6f6a', // Deep Sage Teal
+  '#8c4a2b', // Burnt Sienna
+  '#4e5d52', // Olive Slate
+  '#645b51', // Warm Charcoal
 ] as const
 
 export interface StudyTheme {
@@ -62,6 +62,21 @@ export interface CreateTopicRequest {
 export interface CreateThemeRequest {
   name: string
   description?: string
+}
+
+export interface UpdateThemeRequest {
+  name: string
+  description?: string
+  targetTopicCode?: string
+}
+
+export interface PlannedReading {
+  id: string
+  topic: StudyTopic
+  themeId: string | null
+  title: string
+  durationMinutes: number
+  plannedDate: string
 }
 
 export interface WeeklyStudySummary {

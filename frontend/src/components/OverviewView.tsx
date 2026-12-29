@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import {
   getTopicByCode,
-  hexToSoftBg,
   OTHER_TOPIC_CODE,
+  type PlannedReading,
   type StudySession,
   type StudyTopicItem,
   type WeeklyStudySummary,
@@ -9,40 +10,45 @@ import {
 import {
   computeDailySeries,
   computeStudyStreak,
-  formatDateBr,
   formatDuration,
   formatHoursCompact,
   formatShortDate,
+  formatTodayHeader,
   getGreeting,
+  todayIso,
 } from '../utils/studyFormatters'
 import {
   ArrowRightIcon,
-  BookOpenIcon,
-  CalendarIcon,
+  BookmarkIcon,
+  CheckCircleIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ClockIcon,
-  CompassIcon,
-  FlameIcon,
+  FeatherIcon,
   MicIcon,
+  PencilIcon,
   PlusIcon,
-  SparklesIcon,
   SwapIcon,
-  TagIcon,
+  TrashIcon,
 } from './Icons'
 import { VoiceStudio } from './VoiceStudio'
-import { WeeklyGoalRing } from './WeeklyGoalRing'
+
+const GOAL_PRESETS = [3, 5, 8, 10, 15] as const
 
 interface OverviewViewProps {
   topics: StudyTopicItem[]
   sessions: StudySession[]
   summary: WeeklyStudySummary | null
   goalHours: number
+  plannedReadings: PlannedReading[]
   isCurrentWeek: boolean
+  onSaveGoal: (hours: number) => void
   onPrevWeek: () => void
   onNextWeek: () => void
   onTodayWeek: () => void
   onOpenNewSession: (topic?: string) => void
+  onCompletePlan: (plan: PlannedReading) => void
+  onOpenPlanModal: (editing?: PlannedReading | null, defaultTopic?: string) => void
+  onDeletePlan: (planId: string) => void
   onReassignSession: (session: StudySession) => void
   onGoToJournal: (topic?: string, themeId?: string) => void
   onGoToVoice: () => void
@@ -63,11 +69,16 @@ export function OverviewView({
   sessions,
   summary,
   goalHours,
+  plannedReadings,
   isCurrentWeek,
+  onSaveGoal,
   onPrevWeek,
   onNextWeek,
   onTodayWeek,
   onOpenNewSession,
+  onCompletePlan,
+  onOpenPlanModal,
+  onDeletePlan,
   onReassignSession,
   onGoToJournal,
   onGoToVoice,
@@ -81,12 +92,27 @@ export function OverviewView({
   onSelectFile,
   onSubmitAudio,
 }: OverviewViewProps) {
+  const [editingGoal, setEditingGoal] = useState(false)
+  const [goalDraft, setGoalDraft] = useState(String(goalHours))
+
+  const today = todayIso()
   const totalMinutes = summary?.totalMinutes ?? 0
   const totalSessions = summary?.totalSessions ?? 0
   const avgMinutes = totalSessions > 0 ? Math.round(totalMinutes / totalSessions) : 0
   const streak = computeStudyStreak(sessions)
   const goalMinutes = Math.max(goalHours * 60, 60)
+  const goalPct = Math.min(100, Math.round((totalMinutes / goalMinutes) * 100))
   const remainingMinutes = Math.max(0, goalMinutes - totalMinutes)
+
+  const sortedPlans = [...plannedReadings].sort((a, b) =>
+    a.plannedDate.localeCompare(b.plannedDate)
+  )
+  const nextPlan = sortedPlans[0] ?? null
+  const nextPlanTopic = nextPlan ? getTopicByCode(topics, nextPlan.topic) : null
+  const nextPlanTheme =
+    nextPlan && nextPlan.themeId && nextPlanTopic
+      ? nextPlanTopic.themes.find((t) => t.id === nextPlan.themeId) ?? null
+      : null
 
   const leastStudiedMeta = summary?.leastStudiedTopic
     ? getTopicByCode(topics, summary.leastStudiedTopic)
@@ -109,371 +135,421 @@ export function OverviewView({
 
   const recentSessions = [...sessions]
     .sort((a, b) => b.studiedOn.localeCompare(a.studiedOn))
-    .slice(0, 5)
+    .slice(0, 6)
+
+  function handleGoalSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const parsed = Math.round(Number(goalDraft))
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 80) {
+      onSaveGoal(parsed)
+      setEditingGoal(false)
+    }
+  }
 
   return (
     <div className="view-fade">
-      {/* Royal Blue Hero Banner */}
-      <section className="hero-banner" aria-label="Boas-vindas e meta semanal">
-        <BookOpenIcon className="hero-watermark" strokeWidth={1.1} />
-
-        <div className="hero-content">
-          <span className="hero-eyebrow">
-            <SparklesIcon width={13} height={13} />
-            {isCurrentWeek ? 'Sua semana de estudos' : 'Histórico semanal'}
-          </span>
-          <h1 className="hero-title">{getGreeting()}, vamos avançar nos estudos?</h1>
-          <p className="hero-subtitle">
-            {leastStudiedMeta ? (
+      {/* Editorial Opening Masthead */}
+      <section className="desk-hero" aria-label="Mesa de estudos">
+        <div className="desk-hero-copy">
+          <span className="desk-kicker">{formatTodayHeader()}</span>
+          <h1 className="desk-headline">
+            {getGreeting()} — pronto para a <em>próxima página</em>?
+          </h1>
+          <p className="desk-lead">
+            {nextPlan && nextPlanTopic ? (
               <>
-                Você dedicou <strong>{formatDuration(totalMinutes)}</strong> nesta semana. Que tal
-                reforçar <strong>{leastStudiedMeta.name}</strong> na sua próxima sessão?
+                Sua próxima leitura planejada é <strong>{nextPlan.title}</strong> ({nextPlanTopic.name}
+                {nextPlan.plannedDate === today ? ', hoje' : `, ${formatShortDate(nextPlan.plannedDate)}`}).
+              </>
+            ) : leastStudiedMeta ? (
+              <>
+                Nesta semana você dedicou <strong>{formatDuration(totalMinutes)}</strong> aos
+                estudos. Seu caderno sugere retomar <strong>{leastStudiedMeta.name}</strong> na
+                próxima leitura.
               </>
             ) : (
-              'Registre suas sessões digitando ou usando o tutor por voz — a IA identifica seu tópico e tema automaticamente.'
+              'Um espaço calmo para anotar suas leituras, planejar próximos estudos e ditar resumos por voz.'
             )}
           </p>
-          <div className="hero-actions">
-            <button type="button" className="btn btn-white btn-lg" onClick={() => onOpenNewSession()}>
-              <PlusIcon width={17} height={17} />
-              Registrar sessão
+          <div className="desk-actions">
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => onOpenNewSession()}>
+              <FeatherIcon width={16} height={16} />
+              Anotar estudo
             </button>
-            <button type="button" className="btn btn-hero-ghost btn-lg" onClick={onGoToVoice}>
+            <button type="button" className="btn btn-outline btn-lg" onClick={onGoToVoice}>
               <MicIcon width={16} height={16} />
-              Usar tutor por voz
+              Ditar por voz
             </button>
           </div>
         </div>
 
-        <div className="hero-goal-panel">
-          <WeeklyGoalRing minutes={totalMinutes} goalHours={goalHours} size={78} strokeWidth={7} />
-          <div className="hero-goal-text">
-            <span className="hero-goal-label">Meta semanal</span>
-            <span className="hero-goal-value tabular">
-              {formatHoursCompact(totalMinutes)} / {goalHours}h
-            </span>
-            <span className="hero-goal-sub tabular">
-              {remainingMinutes === 0
-                ? 'Meta concluída!'
-                : `Faltam ${formatDuration(remainingMinutes)}`}
-            </span>
-          </div>
+        <div className="desk-art" aria-hidden="true">
+          <img
+            src="/images/hero-reading.jpg"
+            alt="Livro aberto com marcador terracota, caneta-tinteiro e café"
+          />
         </div>
       </section>
 
-      {/* Week Range & Navigator */}
-      <div className="week-bar">
-        <div className="week-bar-title">
-          <h2>Panorama da semana</h2>
-          {summary && (
-            <span className="week-range-badge tabular">
-              <CalendarIcon width={12} height={12} />
-              {formatShortDate(summary.weekStart)} – {formatShortDate(summary.weekEnd)}
-            </span>
-          )}
-        </div>
+      {/* Featured Weekly Goal Banner — Prominent & Clearly Editable */}
+      <section className="goal-feature" aria-labelledby="goal-feature-title">
+        <div className="goal-feature-top">
+          <div className="goal-feature-info">
+            <span className="dictation-kicker">Compromisso da semana</span>
+            <div className="goal-feature-headline">
+              <h2 id="goal-feature-title" className="goal-feature-value tabular">
+                {formatHoursCompact(totalMinutes)} <span>de {goalHours}h</span>
+              </h2>
+              <span className="goal-feature-pct tabular">{goalPct}% concluído</span>
+            </div>
+            <p className="goal-feature-note">
+              {remainingMinutes === 0
+                ? 'Meta semanal alcançada! Você pode ampliá-la quando quiser.'
+                : `Faltam ${formatDuration(remainingMinutes)} para cumprir sua meta nesta semana.`}
+            </p>
+          </div>
 
-        <div className="week-switcher" role="group" aria-label="Navegar entre semanas">
           <button
             type="button"
-            className="week-nav-btn"
-            onClick={onPrevWeek}
-            title="Semana anterior"
-            aria-label="Semana anterior"
+            className={`btn ${editingGoal ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => {
+              setGoalDraft(String(goalHours))
+              setEditingGoal((prev) => !prev)
+            }}
           >
-            <ChevronLeftIcon width={15} height={15} />
-            Anterior
-          </button>
-          <button
-            type="button"
-            className={`week-nav-btn ${isCurrentWeek ? 'current' : ''}`}
-            onClick={onTodayWeek}
-            disabled={isCurrentWeek}
-          >
-            Hoje
-          </button>
-          <button
-            type="button"
-            className="week-nav-btn"
-            onClick={onNextWeek}
-            disabled={isCurrentWeek}
-            title="Próxima semana"
-            aria-label="Próxima semana"
-          >
-            Próxima
-            <ChevronRightIcon width={15} height={15} />
+            <PencilIcon width={14} height={14} />
+            {editingGoal ? 'Fechar edição' : 'Editar meta'}
           </button>
         </div>
-      </div>
 
-      {/* KPI Strip */}
-      <section className="kpi-grid" aria-label="Indicadores principais">
-        <article className="kpi-card">
-          <div className="kpi-top">
-            <span className="kpi-label">Tempo estudado</span>
-            <span className="kpi-icon-badge royal">
-              <ClockIcon width={17} height={17} />
-            </span>
-          </div>
-          <strong className="kpi-value tabular">{summary ? `${summary.totalHours}h` : '—'}</strong>
-          <span className="kpi-meta tabular">
-            {summary ? `${summary.totalMinutes} minutos no período` : 'Aguardando API'}
+        <div
+          className="goal-feature-track"
+          role="progressbar"
+          aria-valuenow={goalPct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`Progresso da meta semanal: ${goalPct}%`}
+        >
+          <div className="goal-feature-fill" style={{ width: `${goalPct}%` }} />
+        </div>
+
+        {editingGoal && (
+          <form onSubmit={handleGoalSubmit} className="goal-feature-editor">
+            <div className="goal-presets-wrap">
+              <span className="goal-editor-label">Atalhos:</span>
+              {GOAL_PRESETS.map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  className={`preset-btn ${Number(goalDraft) === h ? 'active' : ''}`}
+                  onClick={() => {
+                    setGoalDraft(String(h))
+                    onSaveGoal(h)
+                  }}
+                >
+                  {h}h
+                </button>
+              ))}
+            </div>
+
+            <div className="goal-custom-wrap">
+              <label htmlFor="weekly-goal-input" className="goal-editor-label">
+                Personalizar (h/sem):
+              </label>
+              <input
+                id="weekly-goal-input"
+                type="number"
+                min={1}
+                max={80}
+                className="goal-inline-input"
+                value={goalDraft}
+                onChange={(e) => setGoalDraft(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary btn-sm">
+                Salvar meta
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      {/* Compact Editorial Ledger Strip (3 clean columns) */}
+      <section className="ledger-strip cols-3" aria-label="Indicadores da semana">
+        <div className="ledger-cell">
+          <span className="ledger-label">Entradas na semana</span>
+          <strong className="ledger-value tabular">{summary ? totalSessions : '—'}</strong>
+          <span className="ledger-sub tabular">
+            {totalSessions > 0 ? `média de ${formatDuration(avgMinutes)} por sessão` : 'nenhuma neste período'}
           </span>
-        </article>
+        </div>
 
-        <article className="kpi-card">
-          <div className="kpi-top">
-            <span className="kpi-label">Sessões concluídas</span>
-            <span className="kpi-icon-badge sky">
-              <BookOpenIcon width={17} height={17} />
-            </span>
-          </div>
-          <strong className="kpi-value tabular">{summary ? totalSessions : '—'}</strong>
-          <span className="kpi-meta tabular">
-            {totalSessions > 0 ? `Média de ${formatDuration(avgMinutes)} por sessão` : 'Nenhuma nesta semana'}
-          </span>
-        </article>
-
-        <article className="kpi-card">
-          <div className="kpi-top">
-            <span className="kpi-label">Sequência ativa</span>
-            <span className="kpi-icon-badge emerald">
-              <FlameIcon width={17} height={17} />
-            </span>
-          </div>
-          <strong className="kpi-value tabular">
+        <div className="ledger-cell">
+          <span className="ledger-label">Constância</span>
+          <strong className="ledger-value tabular">
             {streak} {streak === 1 ? 'dia' : 'dias'}
           </strong>
-          <span className="kpi-meta">
-            {streak > 0 ? 'Mantendo o ritmo de estudos' : 'Estude hoje para iniciar'}
+          <span className="ledger-sub">
+            {streak > 0 ? 'sequência ativa de estudo' : 'estude hoje para iniciar'}
           </span>
-        </article>
+        </div>
 
-        <article className="kpi-card">
-          <div className="kpi-top">
-            <span className="kpi-label">Foco recomendado</span>
-            <span className="kpi-icon-badge amber">
-              <CompassIcon width={17} height={17} />
-            </span>
+        <div className="ledger-cell">
+          <div className="ledger-label">
+            <span>Próxima leitura</span>
+            <button
+              type="button"
+              className="btn-link"
+              style={{ fontSize: '0.72rem', fontFamily: 'var(--font-sans)' }}
+              onClick={() => onOpenPlanModal(nextPlan, leastStudiedMeta?.code)}
+            >
+              <PencilIcon width={11} height={11} />
+              {nextPlan ? 'editar' : 'planejar'}
+            </button>
           </div>
-          <strong className="kpi-value text-lg">
-            {leastStudiedMeta ? leastStudiedMeta.name : '—'}
+          <strong className="ledger-value topic-name">
+            {nextPlan && nextPlanTopic
+              ? nextPlanTopic.name
+              : leastStudiedMeta
+                ? leastStudiedMeta.name
+                : 'Definir plano'}
           </strong>
-          <span className="kpi-meta">
-            {leastStudiedMeta ? (
-              <button
-                type="button"
-                className="btn-link"
-                onClick={() => onOpenNewSession(leastStudiedMeta.code)}
-              >
-                Registrar sessão <ArrowRightIcon width={12} height={12} />
-              </button>
+          <span className="ledger-sub">
+            {nextPlan ? (
+              <>
+                {nextPlan.title} · {formatShortDate(nextPlan.plannedDate)}
+              </>
+            ) : leastStudiedMeta ? (
+              'sugerida pelo caderno · clique em planejar'
             ) : (
-              'Registre para receber dicas'
+              'escolha seu próximo foco de estudo'
             )}
           </span>
-        </article>
+        </div>
       </section>
 
-      {/* Main Bento Grid */}
-      <div className="bento-grid">
-        <div className="bento-col">
-          {/* 7-day Rhythm */}
-          <section className="card" aria-labelledby="rhythm-title">
-            <div className="card-header">
-              <div className="card-title-group">
-                <span className="card-icon">
-                  <CalendarIcon width={17} height={17} />
+      {/* Main Asymmetric Editorial Desk */}
+      <div className="desk-grid">
+        <div className="desk-column">
+          {/* 7-day Cadence */}
+          <section aria-labelledby="cadence-heading">
+            <div className="section-head">
+              <div>
+                <h2 id="cadence-heading">Cadência dos 7 dias</h2>
+              </div>
+              <div className="week-pager">
+                <button type="button" className="pager-btn" onClick={onPrevWeek} aria-label="Semana anterior">
+                  <ChevronLeftIcon width={13} height={13} /> ant
+                </button>
+                <span className="mono">
+                  {summary ? `${formatShortDate(summary.weekStart)}–${formatShortDate(summary.weekEnd)}` : '—'}
                 </span>
-                <div>
-                  <h3 id="rhythm-title">Ritmo dos 7 dias</h3>
-                  <p className="card-subtitle">Minutos estudados por dia no período selecionado</p>
-                </div>
+                {!isCurrentWeek && (
+                  <button type="button" className="pager-btn" onClick={onTodayWeek}>
+                    hoje
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="pager-btn"
+                  onClick={onNextWeek}
+                  disabled={isCurrentWeek}
+                  aria-label="Próxima semana"
+                >
+                  próx <ChevronRightIcon width={13} height={13} />
+                </button>
               </div>
             </div>
 
             {dailyPoints.length > 0 ? (
-              <div className="rhythm-chart" role="img" aria-label="Gráfico de barras de estudo dos últimos 7 dias">
+              <div className="cadence-chart" role="img" aria-label="Minutos estudados por dia">
                 {dailyPoints.map((point) => {
-                  const pct = point.minutes > 0 ? Math.max(10, Math.round((point.minutes / maxDayMinutes) * 100)) : 0
+                  const pct =
+                    point.minutes > 0 ? Math.max(8, Math.round((point.minutes / maxDayMinutes) * 100)) : 0
                   return (
                     <div
                       key={point.date}
-                      className={`rhythm-col ${point.isToday ? 'is-today' : ''}`}
-                      title={`${formatDateBr(point.date)}: ${formatDuration(point.minutes)} (${point.sessionsCount} ${point.sessionsCount === 1 ? 'sessão' : 'sessões'})`}
+                      className={`cadence-col ${point.isToday ? 'is-today' : ''}`}
+                      title={`${point.shortDate}: ${formatDuration(point.minutes)} (${point.sessionsCount} ${point.sessionsCount === 1 ? 'entrada' : 'entradas'})`}
                     >
-                      <span className={`rhythm-minutes tabular ${point.minutes > 0 ? 'has-value' : ''}`}>
+                      <span className="cadence-val">
                         {point.minutes > 0 ? `${point.minutes}m` : ''}
                       </span>
-                      <div className="rhythm-bar-track">
-                        <div className="rhythm-bar" style={{ height: `${pct}%` }} />
+                      <div className="cadence-well">
+                        <div className="cadence-bar" style={{ height: `${pct}%` }} />
                       </div>
-                      <div className="rhythm-day-label">
-                        <span className="rhythm-weekday">{point.weekday}</span>
-                        <span className="rhythm-date tabular">{point.shortDate}</span>
+                      <div className="cadence-foot">
+                        <span className="cadence-day">{point.weekday}</span>
+                        <span className="cadence-num">{point.shortDate}</span>
                       </div>
                     </div>
                   )
                 })}
               </div>
             ) : (
-              <p className="card-subtitle">Inicie a API para visualizar o gráfico semanal.</p>
+              <p className="ledger-sub">Inicie o backend Spring Boot para carregar o gráfico semanal.</p>
             )}
           </section>
 
-          {/* Topic Distribution */}
-          <section className="card" aria-labelledby="dist-title">
-            <div className="card-header">
-              <div className="card-title-group">
-                <span className="card-icon">
-                  <CompassIcon width={17} height={17} />
-                </span>
-                <div>
-                  <h3 id="dist-title">Distribuição por tópico</h3>
-                  <p className="card-subtitle">Clique em um tópico para abrir o diário filtrado</p>
-                </div>
-              </div>
-            </div>
-
-            {distributionEntries.length > 0 && totalMinutes > 0 ? (
-              <div className="topic-dist-list">
-                {distributionEntries.map(({ topic, minutes }) => {
-                  const pct = Math.round((minutes / totalMinutes) * 100)
-                  return (
-                    <button
-                      key={topic.code}
-                      type="button"
-                      className="topic-dist-row"
-                      onClick={() => onGoToJournal(topic.code)}
-                    >
-                      <div className="topic-dist-head">
-                        <span className="topic-dist-name">
-                          <span className="chip-dot" style={{ backgroundColor: topic.color }} />
-                          {topic.name}
-                        </span>
-                        <span className="topic-dist-stats tabular">
-                          <strong>{formatDuration(minutes)}</strong>
-                          <span>{pct}%</span>
-                        </span>
-                      </div>
-                      <div className="progress-track">
-                        <div
-                          className="progress-fill"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor: topic.color,
-                          }}
-                        />
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="empty-state">
-                <span className="empty-icon-circle">
-                  <BookOpenIcon width={22} height={22} />
-                </span>
-                <strong>Sem tempo registrado nesta semana</strong>
-                <span>Adicione sua primeira sessão para visualizar o equilíbrio entre tópicos.</span>
-                <button
-                  type="button"
-                  className="btn btn-soft btn-sm"
-                  onClick={() => onOpenNewSession()}
-                >
-                  <PlusIcon width={14} height={14} /> Registrar agora
-                </button>
-              </div>
-            )}
-          </section>
-
-          {/* Recent Activity */}
-          <section className="card" aria-labelledby="recent-title">
-            <div className="card-header">
-              <div className="card-title-group">
-                <span className="card-icon">
-                  <BookOpenIcon width={17} height={17} />
-                </span>
-                <div>
-                  <h3 id="recent-title">Atividade recente</h3>
-                  <p className="card-subtitle">Últimas sessões salvas no seu diário</p>
-                </div>
-              </div>
+          {/* Recent Notebook Entries */}
+          <section aria-labelledby="recent-heading">
+            <div className="section-head">
+              <h2 id="recent-heading">Entradas recentes</h2>
               {sessions.length > 0 && (
                 <button type="button" className="btn-link" onClick={() => onGoToJournal()}>
-                  Ver diário completo <ArrowRightIcon width={13} height={13} />
+                  Abrir diário completo <ArrowRightIcon width={13} height={13} />
                 </button>
               )}
             </div>
 
             {recentSessions.length > 0 ? (
-              <ul className="session-list">
+              <ul className="ledger-list">
                 {recentSessions.map((s) => {
                   const topicMeta = getTopicByCode(topics, s.topic)
                   const isOther = s.topic === OTHER_TOPIC_CODE
                   return (
-                    <li key={s.id} className="session-item">
-                      <div className="session-item-left">
-                        <span
-                          className="session-topic-stripe"
-                          style={{ backgroundColor: topicMeta.color }}
-                          aria-hidden="true"
-                        />
-                        <div className="session-main">
-                          <p className="session-desc">{s.description}</p>
-                          <div className="session-subline">
-                            <span
-                              className="topic-badge"
-                              style={{
-                                backgroundColor: hexToSoftBg(topicMeta.color),
-                                color: topicMeta.color,
-                              }}
-                            >
-                              {topicMeta.name}
-                            </span>
-                            {s.themeName && (
-                              <span className="theme-tag">
-                                <TagIcon width={11} height={11} />
-                                {s.themeName}
-                              </span>
-                            )}
-                            <span className="session-date tabular">
-                              <CalendarIcon width={11} height={11} />
-                              {formatDateBr(s.studiedOn)}
-                            </span>
-                          </div>
+                    <li key={s.id} className="ledger-row">
+                      <span className="row-date">{formatShortDate(s.studiedOn)}</span>
+                      <div className="row-body">
+                        <p className="row-title">{s.description}</p>
+                        <div className="row-meta">
+                          <span className="topic-inline">
+                            <span className="spine-dot" style={{ backgroundColor: topicMeta.color }} />
+                            {topicMeta.name}
+                          </span>
+                          {s.themeName && <span className="theme-inline">— {s.themeName}</span>}
+                          {isOther && <span className="other-flag">Outro</span>}
                         </div>
                       </div>
-                      <div className="session-right-actions">
+                      <div className="row-right">
                         <button
                           type="button"
-                          className={`session-action-btn ${isOther ? 'highlight' : ''}`}
+                          className={`row-move-btn ${isOther ? 'urgent' : ''}`}
                           onClick={() => onReassignSession(s)}
                           title="Remanejar tópico ou tema"
                         >
-                          <SwapIcon width={13} height={13} />
-                          <span>{isOther ? 'Remanejar?' : 'Mover'}</span>
+                          <SwapIcon width={12} height={12} />
+                          {isOther ? 'Remanejar' : 'Mover'}
                         </button>
-                        <span className="duration-pill tabular">{formatDuration(s.durationMinutes)}</span>
+                        <span className="row-duration">{formatDuration(s.durationMinutes)}</span>
                       </div>
                     </li>
                   )
                 })}
               </ul>
             ) : (
-              <div className="empty-state">
-                <span className="empty-icon-circle">
-                  <BookOpenIcon width={22} height={22} />
-                </span>
-                <strong>Seu caderno ainda está em branco</strong>
-                <span>Use o botão “Registrar sessão” ou grave um comando de voz ao lado.</span>
+              <div className="empty-folio">
+                <div className="empty-folio-art">
+                  <img src="/images/empty-books.jpg" alt="Pilha de livros encadernados" />
+                </div>
+                <h4>Seu caderno aguarda a primeira anotação</h4>
+                <p>Registre uma sessão manualmente ou dite ao lado o que acabou de estudar.</p>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenNewSession()}>
+                  <FeatherIcon width={14} height={14} /> Anotar primeira sessão
+                </button>
               </div>
             )}
           </section>
         </div>
 
-        {/* Right Sticky-friendly Voice Studio */}
-        <div className="bento-col">
+        {/* Right Editorial Column */}
+        <div className="desk-column">
+          {/* Planned Next Reading Queue */}
+          <section className="plan-card" aria-labelledby="plan-heading">
+            <div className="section-head soft" style={{ marginBottom: '0.75rem' }}>
+              <h3 id="plan-heading">Plano de leitura</h3>
+              <button
+                type="button"
+                className="btn-link"
+                style={{ fontSize: '0.8rem' }}
+                onClick={() => onOpenPlanModal(null, leastStudiedMeta?.code)}
+              >
+                <PlusIcon width={13} height={13} /> Planejar
+              </button>
+            </div>
+
+            {sortedPlans.length > 0 ? (
+              <ul className="plan-list">
+                {sortedPlans.slice(0, 4).map((plan, idx) => {
+                  const topicMeta = getTopicByCode(topics, plan.topic)
+                  const themeMeta = plan.themeId
+                    ? topicMeta.themes.find((t) => t.id === plan.themeId) ?? null
+                    : null
+                  const isToday = plan.plannedDate === today
+                  return (
+                    <li
+                      key={plan.id}
+                      className={`plan-item ${idx === 0 ? 'is-next' : ''}`}
+                      style={{ borderLeftColor: topicMeta.color }}
+                    >
+                      <div className="plan-item-head">
+                        <span className="plan-date-tag">
+                          <BookmarkIcon width={10} height={10} />
+                          {isToday ? 'Hoje' : formatShortDate(plan.plannedDate)} ·{' '}
+                          {formatDuration(plan.durationMinutes)}
+                        </span>
+                        <div className="plan-item-icons">
+                          <button
+                            type="button"
+                            className="volume-trash"
+                            onClick={() => onOpenPlanModal(plan)}
+                            title="Editar leitura planejada"
+                            aria-label={`Editar ${plan.title}`}
+                          >
+                            <PencilIcon width={12} height={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="volume-trash"
+                            onClick={() => onDeletePlan(plan.id)}
+                            title="Remover do plano"
+                            aria-label={`Remover ${plan.title}`}
+                          >
+                            <TrashIcon width={12} height={12} />
+                          </button>
+                        </div>
+                      </div>
+                      <strong className="plan-title">{plan.title}</strong>
+                      <div className="plan-foot">
+                        <span className="row-meta" style={{ fontSize: '0.78rem' }}>
+                          {topicMeta.name}
+                          {themeMeta ? ` — ${themeMeta.name}` : nextPlanTheme && idx === 0 ? ` — ${nextPlanTheme.name}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-link"
+                          style={{ fontSize: '0.78rem' }}
+                          onClick={() => onCompletePlan(plan)}
+                        >
+                          <CheckCircleIcon width={13} height={13} /> Concluir
+                        </button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <div className="plan-empty">
+                <p>
+                  {leastStudiedMeta ? (
+                    <>
+                      Sugestão automática: retomar <strong>{leastStudiedMeta.name}</strong>.
+                      Defina um plano com tema, tempo e data para aparecer aqui e no calendário.
+                    </>
+                  ) : (
+                    'Nenhuma leitura agendada. Planeje seu próximo capítulo ou revisão aqui.'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => onOpenPlanModal(null, leastStudiedMeta?.code)}
+                >
+                  <BookmarkIcon width={13} height={13} /> Planejar próxima leitura
+                </button>
+              </div>
+            )}
+          </section>
+
           <VoiceStudio
             variant="compact"
             isRecording={isRecording}
@@ -486,6 +562,57 @@ export function OverviewView({
             onSelectFile={onSelectFile}
             onSubmitAudio={onSubmitAudio}
           />
+
+          <section aria-labelledby="index-heading">
+            <div className="section-head soft">
+              <h3 id="index-heading">Índice da semana</h3>
+              <span className="section-kicker">por tópico</span>
+            </div>
+
+            {distributionEntries.length > 0 && totalMinutes > 0 ? (
+              <>
+                <div className="spine-mosaic" aria-hidden="true">
+                  {distributionEntries.map(({ topic, minutes }) => (
+                    <div
+                      key={topic.code}
+                      className="spine-mosaic-seg"
+                      style={{
+                        width: `${(minutes / totalMinutes) * 100}%`,
+                        backgroundColor: topic.color,
+                      }}
+                    />
+                  ))}
+                </div>
+
+                <div className="index-list">
+                  {distributionEntries.map(({ topic, minutes }, idx) => {
+                    const pct = Math.round((minutes / totalMinutes) * 100)
+                    return (
+                      <button
+                        key={topic.code}
+                        type="button"
+                        className="index-row"
+                        onClick={() => onGoToJournal(topic.code)}
+                      >
+                        <span className="index-num">{String(idx + 1).padStart(2, '0')}</span>
+                        <span className="index-name">
+                          <span className="spine-dot" style={{ backgroundColor: topic.color }} />
+                          {topic.name}
+                        </span>
+                        <span className="index-stats">
+                          {formatDuration(minutes)} · {pct}%
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            ) : (
+              <p className="ledger-sub" style={{ fontStyle: 'italic', fontFamily: 'var(--font-serif)' }}>
+                O índice de leituras aparecerá aqui assim que houver tempo registrado na semana.
+              </p>
+            )}
+          </section>
         </div>
       </div>
     </div>
